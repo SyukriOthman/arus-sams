@@ -51,6 +51,9 @@ export type Asset = {
   status: AssetStatus | string | null;
   csp_height: number | null;
   location_id: number | null;
+  /** Set while the asset sits in a safe zone after an evacuation; the room it came from. */
+  home_location_id?: number | null;
+  criticality_level?: number | null;
   school_id: string;
   created_at?: string;
 };
@@ -91,3 +94,21 @@ export type AssetInspectionInsert = {
 };
 
 export type WaterStatus = 'normal' | 'alert' | 'warning' | 'danger' | 'unknown';
+
+// Evacuation workflow (PWA Sarawak_Refactoring: generate_evacuation_plan RPC + EvacuationTracker).
+export type EvacuationStatus = 'pending' | 'in_progress' | 'evacuated' | 'cancelled' | 'returned';
+
+export type EvacuationLocation = { location_id: number; location_name: string; parent_location_id: number | null };
+
+export type EvacuationOrder = {
+  order_id: string;
+  asset_id: string;
+  priority_rank: number;
+  status: EvacuationStatus;
+  handled_by_name: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  assets: { asset_name: string | null; criticality_level: number | null } | null;
+  from_location: EvacuationLocation | null;
+  target_location: EvacuationLocation | null;
+};

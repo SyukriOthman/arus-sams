@@ -3,13 +3,15 @@
 ## What this is
 - Native mobile app for **Arus-SAMS** (School Asset Management and Flood Mitigation System), UNIMAS FYP.
 - Built with **Expo SDK 58 + React Native 0.88 + TypeScript + Expo Router**.
-- It is the FYP2 replacement for the mobile side of the FYP1 PWA in `../arus-sams` (React + Vite).
+- It is the FYP2 replacement for the mobile side of the PWA in `../arus-sams` (React + Vite).
+  Ported from the PWA's **`Sarawak_Refactoring`** branch (KaiKentt/arus-sams); first port was from commit `9622da4`.
 - Same **Supabase** project as the web app (shared schema, Auth and Row-Level Security). Never use the service role key in this app.
 - Progress, what was ported, fixes, and what is NOT built yet: **see `MODULES.md`** and update it when you finish work.
 - Expo-specific rules (use `npx expo install`, routes live in `src/app/`, etc.): see `AGENTS.md`.
 
 ## Scope rules
-- Mobile is a **field app**: QR auditing, read-only asset list, school profile + flood telemetry, own profile.
+- Mobile is a **field app**: QR auditing, asset list (with disposal and evacuation actions), school profile +
+  flood telemetry, evacuation task board, own profile.
 - Admin features stay on the web dashboard: asset registration and editing, Location Manager,
   staff management, Ministry Portal (superadmin), school profile editing.
 - Superadmin cannot sign in to mobile (see `src/features/auth/AuthProvider.tsx`).
@@ -17,9 +19,10 @@
 ## Roles (from the `staff` table)
 | Role | Mobile access |
 |---|---|
-| `headmaster` | Assets (+ Generate QR), QR Audit, School Profile (+ Force Sync), Profile |
-| `asset_teacher` | Assets (+ Generate QR), QR Audit, School Profile, Profile |
-| `standard_teacher` | Assets (read-only), School Profile, Profile |
+| `headmaster` | Assets (+ Generate QR, request disposal, **approve/reject disposal**, return home), QR Audit, School Profile (+ Confirm Evacuation, Force Sync, End Evacuation), Evacuation Tasks, Profile |
+| `asset_teacher` | Assets (+ Generate QR, request disposal, return home), QR Audit, School Profile (+ Confirm Evacuation, Force Sync, End Evacuation), Evacuation Tasks, Profile |
+| `standard_teacher` | Assets (read-only), School Profile, Evacuation Tasks (claim / mark evacuated), Profile |
+Evacuation Tasks is only in the menu while the school has pending or in-progress evacuation orders.
 Role checks live in `src/features/auth/roles.ts`. Drawer items in `src/components/DrawerContent.tsx`.
 
 ## Folder layout
@@ -27,15 +30,17 @@ Role checks live in `src/features/auth/roles.ts`. Drawer items in `src/component
 src/app/                  routes only (Expo Router)
   _layout.tsx             root: providers + protected routes (signed in vs signed out)
   login.tsx, forgot-password.tsx
-  (app)/_layout.tsx       signed-in drawer (PWA sidebar) + top bar + flood alert banner
+  (app)/_layout.tsx       signed-in drawer (PWA sidebar) + top bar (the PWA removed the alert banner)
+  (app)/evacuation.tsx    Evacuation Tasks (Live Evacuation Task Board)
   (app)/assets.tsx        Master Asset List
   (app)/audit.tsx         QR Audit Input
   (app)/school.tsx        School Profile + Early Warning Telemetry
   (app)/profile.tsx       My Profile
 src/features/<module>/    data access (api.ts) and module components
-src/components/           shared layout components; ui/ = Button, Card, Badge, Input, Screen, ErrorBox
+src/components/           shared layout components; layout/AuthLayout; ui/ = AppText, Button, Card, Badge, Input, Screen, ErrorBox
 src/lib/                  supabase client, SecureStore session storage, date/location helpers
-src/theme/colors.ts       Tailwind colour values used by the PWA (navy slate-900, teal-600 accent)
+src/theme/colors.ts       Tailwind colour values used by the PWA (navy slate-900, teal→emerald gradient)
+src/theme/typography.ts   PWA fonts: DM Sans (body) and Sora (headings), loaded in src/app/_layout.tsx
 src/types/database.ts     hand-written table types (TODO: generate with `supabase gen types typescript`)
 ```
 
@@ -44,12 +49,15 @@ src/types/database.ts     hand-written table types (TODO: generate with `supabas
 - Any behaviour change from the PWA is marked `FIX vs PWA:` in a comment and listed in `MODULES.md`.
 - Keep Supabase queries in `src/features/<module>/api.ts`, not inside screens.
 - Use theme colours from `src/theme/colors.ts`; no hard-coded hex in screens.
+- Import `Text` from `@/components/ui/AppText`, not from `react-native`: it applies the PWA fonts
+  (pick the weight with `fontWeight`; headings >= 18pt bold use Sora, or pass `font="display"`).
 - Tap targets at least 44 pt (report MNFR06). Use `Button compact` for small buttons.
 - Dates stored as local Malaysia date/time via `src/lib/format.ts` (never `toISOString().split('T')[0]`).
 
 ## Data used (Supabase tables / buckets)
-`staff`, `schools`, `locations`, `assets`, `asset_inspection`, `log_history`, `school_station`,
-`stations`, `water_data`; storage buckets `asset-images` (audit photos, QR PNGs) and `avatar`.
+`staff`, `schools`, `locations`, `assets` (incl. `home_location_id` for evacuated assets), `asset_inspection`,
+`log_history`, `school_station`, `stations`, `water_data`, `evacuation_orders`; RPC `generate_evacuation_plan`;
+Realtime on `assets` (UPDATE) and `evacuation_orders`; storage buckets `asset-images` (audit photos, QR PNGs) and `avatar`.
 Location paths are built from `locations.parent_location_id` (Block › Floor › Room).
 QR codes encode `assets.qr_code_id` only (format `{branch_code}-{00001}`), never `registration_no`.
 

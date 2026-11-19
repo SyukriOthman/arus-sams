@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import Button from '@/components/ui/Button';
@@ -7,6 +8,7 @@ import type { Asset } from '@/types/database';
 import { colors, radius } from '@/theme/colors';
 import { qrToBase64, shareQrPng, type QrSvgRef } from './qrImage';
 import { printSingleLabel } from './qrPrint';
+import { MONO } from '@/theme/typography';
 
 // Port of the QrModal in PWA features/assets/AssetMasterList.jsx.
 // "Download PNG" becomes "Share PNG" (share sheet), "Print Label" uses the phone's print dialog.
@@ -112,7 +114,7 @@ const styles = StyleSheet.create({
   closeBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   body: { padding: 18, gap: 12 },
   qrWrap: { alignItems: 'center', padding: 8, borderWidth: 1, borderColor: colors.slate100, borderRadius: radius.lg, alignSelf: 'center' },
-  qrId: { fontFamily: 'monospace', fontWeight: '800', color: colors.teal600, fontSize: 18, textAlign: 'center', letterSpacing: 1 },
+  qrId: { fontFamily: MONO, fontWeight: '800', color: colors.teal600, fontSize: 18, textAlign: 'center', letterSpacing: 1 },
   regNo: { fontSize: 12, color: colors.slate400, textAlign: 'center', marginTop: -6 },
   details: { backgroundColor: colors.slate50, borderRadius: radius.lg, padding: 12, gap: 3 },
   assetName: { fontSize: 14, fontWeight: '700', color: colors.slate800 },

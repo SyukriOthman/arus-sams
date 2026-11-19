@@ -1,8 +1,9 @@
 import { ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { colors } from '@/theme/colors';
 
-// Scrollable page body with the PWA's slate-100 background and optional pull-to-refresh.
+// Scrollable page body with the PWA's slate-50 background and optional pull-to-refresh.
 export function Screen({
   children,
   refreshing,
@@ -54,7 +55,7 @@ export function SectionLabel({ text, required }: { text: string; required?: bool
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: colors.slate100 },
+  scroll: { flex: 1, backgroundColor: colors.slate50 },
   content: { padding: 16, paddingBottom: 48, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   title: { fontSize: 22, fontWeight: '800', color: colors.slate800 },

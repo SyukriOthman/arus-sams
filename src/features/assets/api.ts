@@ -10,8 +10,7 @@ export type AssetListData = {
   schoolName: string;
 };
 
-// Port of the fetchAssets / fetchLastUsageStatus / fetchLocationPaths / fetchSchoolName
-// calls in PWA features/assets/AssetMasterList.jsx.
+// Port of loadMasterListData in PWA features/assets/AssetMasterList.jsx (Sarawak_Refactoring).
 export async function fetchAssetListData(schoolId: string): Promise<AssetListData> {
   const [assetsRes, locRes, schoolRes] = await Promise.all([
     supabase.from('assets').select('*').eq('school_id', schoolId).order('created_at', { ascending: false }),
@@ -90,4 +89,36 @@ export async function saveGeneratedQr(params: {
 
   const { error: counterError } = await supabase.from('schools').update({ last_qr_number: newNumber }).eq('school_id', schoolId);
   if (counterError) throw counterError;
+}
+
+/** Realtime: PWA AssetMasterList listens for UPDATEs to this school's assets and reloads. */
+export function subscribeAssetUpdates(schoolId: string, onChange: () => void) {
+  const channel = supabase
+    .channel(`assets-master-${schoolId}`)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'assets', filter: `school_id=eq.${schoolId}` }, () => onChange())
+    .subscribe();
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+async function setAssetStatus(assetId: string, status: string) {
+  const { error } = await supabase.from('assets').update({ status }).eq('asset_id', assetId);
+  if (error) throw error;
+}
+
+/** PWA handleRequestDisposal (Headmaster and Asset Teacher). */
+export const requestDisposal = (assetId: string) => setAssetStatus(assetId, 'Disposal Requested');
+/** PWA handleApproveDisposal (Headmaster): marks the asset Disposed. */
+export const approveDisposal = (assetId: string) => setAssetStatus(assetId, 'Disposed');
+/** PWA handleRejectDisposal (Headmaster): returns the asset to Active. */
+export const rejectDisposal = (assetId: string) => setAssetStatus(assetId, 'Active');
+
+/** PWA handleReturnToHome: an evacuated asset is back in its original room. */
+export async function returnAssetToHome(asset: Asset) {
+  const { error } = await supabase
+    .from('assets')
+    .update({ location_id: asset.home_location_id, home_location_id: null })
+    .eq('asset_id', asset.asset_id);
+  if (error) throw error;
 }

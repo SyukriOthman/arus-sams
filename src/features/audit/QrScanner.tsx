@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Linking, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Linking, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import Button from '@/components/ui/Button';
 import { colors, radius } from '@/theme/colors';

@@ -34,8 +34,16 @@ export const colors = {
   green800: '#166534',
 
   emerald50: '#ecfdf5',
+  emerald100: '#d1fae5',
   emerald200: '#a7f3d0',
+  emerald500: '#10b981',
+  emerald600: '#059669',
+  emerald700: '#047857',
   emerald800: '#065f46',
+  emerald900: '#064e3b',
+
+  cyan500: '#06b6d4',
+  sky100: '#e0f2fe',
 
   red50: '#fef2f2',
   red100: '#fee2e2',
@@ -73,6 +81,7 @@ export const colors = {
 
   indigo50: '#eef2ff',
   indigo200: '#c7d2fe',
+  indigo400: '#818cf8',
   indigo500: '#6366f1',
   indigo700: '#4338ca',
   indigo800: '#3730a3',
@@ -80,14 +89,34 @@ export const colors = {
   blue100: '#dbeafe',
   blue600: '#2563eb',
 
+  purple50: '#faf5ff',
   purple100: '#f3e8ff',
+  purple200: '#e9d5ff',
+  purple500: '#a855f7',
   purple700: '#7e22ce',
+  purple800: '#6b21a8',
+
+  red900: '#7f1d1d',
+  red950: '#450a0a',
+  amber300: '#fcd34d',
+  amber900: '#78350f',
+  teal800: '#115e59',
+  teal900: '#134e4a',
 } as const;
 
+// PWA Sarawak_Refactoring shapes: buttons and inputs rounded-xl (12), cards rounded-2xl (16),
+// badges rounded-full.
 export const radius = {
   sm: 6,
   md: 8,
   lg: 12,
   xl: 16,
+  xxl: 24,
   full: 999,
 } as const;
+
+// Primary gradient used by buttons and active menu items (from-teal-600 to-emerald-600).
+export const brandGradient = [colors.teal600, colors.emerald600] as const;
+export const brandGradientPressed = [colors.teal700, colors.emerald700] as const;
+// Tri-tone accent bar (.glass-accent-bar): teal-600, emerald-500, cyan-500.
+export const accentGradient = [colors.teal600, colors.emerald500, colors.cyan500] as const;

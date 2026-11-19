@@ -16,7 +16,7 @@ type MappingRow = {
   stations: { station_id: string; station_name: string; danger_level: number | null } | null;
 };
 
-// Port of the query in PWA features/telemetry/SchoolFloodDashboard.jsx:
+// Port of loadSchoolTelemetry in PWA features/telemetry/useFloodDashboard.js:
 // the school's mapped stations (ordered by priority) plus each station's latest water_data row.
 export async function fetchSchoolTelemetry(schoolId: string): Promise<StationReading[]> {
   const { data: mappings, error } = await supabase
@@ -30,8 +30,7 @@ export async function fetchSchoolTelemetry(schoolId: string): Promise<StationRea
   return Promise.all(
     rows.map(async (m) => {
       const station = m.stations!;
-      // FIX vs PWA: .maybeSingle() instead of .single(), so a station with no readings yet
-      // shows "N/A" without raising an error.
+      // .maybeSingle(): a station with no readings yet shows "N/A" (the PWA now does the same).
       const { data: water } = await supabase
         .from('water_data')
         .select('water_level, status, recorded_at')
@@ -53,20 +52,28 @@ export async function fetchSchoolTelemetry(schoolId: string): Promise<StationRea
 }
 
 /**
- * Force Sync, same mechanism as the PWA: set schools.sync_requested and wait for the
- * scraper to reset it (polls every 2 s, gives up after 20 s).
+ * Force Sync, same mechanism as the PWA (useFloodDashboard.js, Sarawak_Refactoring): set
+ * schools.sync_requested and wait for the scraper (now a GitHub Actions runner) to reset it.
+ * Polls every 2 s and gives up after 60 s, then the caller reloads the readings either way.
  *
- * SCRAPER-DEPENDENT: this matches the current FYP1 Python worker (live_telemetry_worker.py).
+ * SCRAPER-DEPENDENT: this matches the current Python worker (live_telemetry_worker.py).
  * If the team moves to the planned Supabase Edge Function, replace only this function with
  * an authenticated call such as `supabase.functions.invoke('ihydro-sync', { body: { schoolId } })`.
  */
 export async function requestForceSync(schoolId: string): Promise<'done' | 'timeout'> {
-  const { error } = await supabase.from('schools').update({ sync_requested: true }).eq('school_id', schoolId);
-  if (error) throw error;
+  const { data: updatedRows, error } = await supabase
+    .from('schools')
+    .update({ sync_requested: true })
+    .eq('school_id', schoolId)
+    .select('school_id, sync_requested');
+  if (error) throw new Error(`Database update error: ${error.message}`);
+  if (!updatedRows || updatedRows.length === 0) {
+    throw new Error(`No school row updated for school_id="${schoolId}". Check RLS UPDATE policy on "schools" or verify schoolId.`);
+  }
 
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 30; attempt++) {
     await new Promise((r) => setTimeout(r, 2000));
-    const { data } = await supabase.from('schools').select('sync_requested').eq('school_id', schoolId).single();
+    const { data } = await supabase.from('schools').select('sync_requested').eq('school_id', schoolId).maybeSingle();
     if (data && data.sync_requested === false) return 'done';
   }
   return 'timeout';

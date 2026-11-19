@@ -1,36 +1,56 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AlertBanner from './AlertBanner';
-import { colors } from '@/theme/colors';
+import { colors, radius } from '@/theme/colors';
 
-// Port of PWA components/TopMobileBar.jsx (navy bar, ☰ button, teal brand),
-// with the flood AlertBanner directly underneath so it shows on every screen.
-export default function TopBar({
-  onMenu,
-  alertActive,
-  alertStation,
-}: {
-  onMenu: () => void;
-  alertActive: boolean;
-  alertStation: string | null;
-}) {
+// Port of PWA components/TopMobileBar.jsx (Sarawak_Refactoring): navy header, hamburger
+// button, glowing teal dot and the Arus-SAMS wordmark. The PWA removed the red flood
+// AlertBanner in this branch; the "Evacuation Tasks · LIVE" menu item replaces it.
+export default function TopBar({ onMenu }: { onMenu: () => void }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ backgroundColor: colors.slate900 }}>
-      <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={onMenu} hitSlop={12} accessibilityRole="button" accessibilityLabel="Open menu" style={styles.menuBtn}>
-          <Ionicons name="menu" size={26} color={colors.white} />
-        </Pressable>
-        <Text style={styles.brand}>Arus-SAMS</Text>
+    <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
+      <Pressable onPress={onMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={styles.menuBtn}>
+        <Ionicons name="menu" size={26} color={colors.slate300} />
+      </Pressable>
+      <View style={styles.brandRow}>
+        <View style={styles.dot} />
+        <Text style={styles.brand} font="display">
+          Arus-SAMS
+        </Text>
       </View>
-      <AlertBanner active={alertActive} stationName={alertStation} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingBottom: 10 },
-  menuBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  brand: { color: colors.teal400, fontWeight: '800', fontSize: 18 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    backgroundColor: colors.slate900,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate800,
+    shadowColor: colors.black,
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  menuBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.teal400,
+    shadowColor: colors.teal400,
+    shadowOpacity: 1,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  brand: { color: colors.teal400, fontWeight: '800', fontSize: 18, letterSpacing: -0.3 },
 });

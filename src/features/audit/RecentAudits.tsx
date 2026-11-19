@@ -1,8 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import Card from '@/components/ui/Card';
 import { colors, radius } from '@/theme/colors';
 import { CONDITION_BADGE, conditionDot } from './constants';
 import type { RecentAudit } from './api';
+import { MONO } from '@/theme/typography';
 
 // "Today's Audits" list from PWA MobileAudit.jsx.
 export default function RecentAudits({ audits }: { audits: RecentAudit[] }) {
@@ -56,7 +58,7 @@ const styles = StyleSheet.create({
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.slate100 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { fontSize: 14, fontWeight: '700', color: colors.slate800 },
-  qr: { fontSize: 12, fontFamily: 'monospace', color: colors.teal500 },
+  qr: { fontSize: 12, fontFamily: MONO, color: colors.teal500 },
   badge: { borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 2 },
   badgeText: { fontSize: 11, fontWeight: '700' },
   time: { fontSize: 11, color: colors.slate400 },

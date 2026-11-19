@@ -1,11 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius } from '@/theme/colors';
 
-export type BadgeVariant = 'neutral' | 'active' | 'success' | 'warning' | 'danger' | 'brand';
+export type BadgeVariant = 'neutral' | 'active' | 'normal' | 'success' | 'alert' | 'warning' | 'danger' | 'brand';
 
-// Port of PWA components/ui/Badge.jsx. The PWA used a "success" variant that its
-// Badge did not define (it rendered unstyled); here "success" maps to the green style.
+// Port of PWA components/ui/Badge.jsx (Sarawak_Refactoring): rounded-full pill, emerald
+// "active"/"normal", amber "alert", orange "warning". The PWA still uses a "success" variant
+// it does not define, so it falls back to neutral there; here it keeps the emerald style.
 export default function Badge({
   label,
   variant = 'neutral',
@@ -15,10 +17,10 @@ export default function Badge({
   variant?: BadgeVariant;
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
-  const v = VARIANTS[variant];
+  const v = VARIANTS[variant] ?? VARIANTS.neutral;
   return (
     <View style={[styles.badge, { backgroundColor: v.bg, borderColor: v.border }]}>
-      {icon ? <Ionicons name={icon} size={12} color={v.text} /> : null}
+      {icon ? <Ionicons name={icon} size={13} color={v.text} /> : null}
       <Text style={[styles.text, { color: v.text }]} numberOfLines={1}>
         {label.toUpperCase()}
       </Text>
@@ -26,11 +28,15 @@ export default function Badge({
   );
 }
 
+const EMERALD = { bg: colors.emerald50, text: colors.emerald700, border: colors.emerald200 };
+
 const VARIANTS: Record<BadgeVariant, { bg: string; text: string; border: string }> = {
-  neutral: { bg: colors.slate100, text: colors.slate600, border: colors.slate200 },
-  active: { bg: colors.green50, text: colors.green700, border: colors.green200 },
-  success: { bg: colors.green50, text: colors.green700, border: colors.green200 },
-  warning: { bg: colors.amber50, text: colors.amber700, border: colors.amber200 },
+  neutral: { bg: colors.slate100, text: colors.slate700, border: colors.slate200 },
+  active: EMERALD,
+  normal: EMERALD,
+  success: EMERALD,
+  alert: { bg: colors.amber50, text: colors.amber800, border: colors.amber200 },
+  warning: { bg: colors.orange50, text: colors.orange800, border: colors.orange200 },
   danger: { bg: colors.red50, text: colors.red700, border: colors.red200 },
   brand: { bg: colors.teal50, text: colors.teal700, border: colors.teal200 },
 };
@@ -40,10 +46,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: 8,
+    gap: 5,
+    paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: radius.sm,
+    borderRadius: radius.full,
     borderWidth: 1,
   },
   text: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },

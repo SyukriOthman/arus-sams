@@ -1,19 +1,21 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Text from '@/components/ui/AppText';
 import { useAuth } from '@/features/auth/AuthProvider';
+import AuthLayout, { authStyles } from '@/components/layout/AuthLayout';
 import Input from '@/components/ui/Input';
-import Button from '@/components/ui/Button';
 import ErrorBox from '@/components/ui/ErrorBox';
-import { colors } from '@/theme/colors';
+import { brandGradient, brandGradientPressed, colors, radius } from '@/theme/colors';
 
-// Port of PWA features/auth/Auth.jsx. The desktop split layout (brand left, form right)
-// is stacked vertically on mobile, the same way the PWA renders below the md breakpoint.
+// Port of PWA features/auth/Auth.jsx (Sarawak_Refactoring): AuthLayout card titled
+// "Staff Access@Portal", email + password with icons and an eye toggle, the large
+// gradient "Sign In to Portal" button and the support footer.
+// Sign-in itself still goes through AuthProvider (real Supabase session, superadmin blocked).
 export default function LoginScreen() {
   const { signIn } = useAuth();
-  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -33,122 +35,137 @@ export default function LoginScreen() {
     // On success the root layout's protected-route guard switches to the app automatically.
   };
 
+  const footer = (
+    <View style={{ gap: 10 }}>
+      <Text style={styles.supportLabel}>NEED ASSISTANCE? SYSTEM SUPPORT</Text>
+      <View style={styles.supportLinks}>
+        <Pressable style={styles.supportLink} onPress={() => Linking.openURL('mailto:support@arus-sams.gov.my')} hitSlop={6}>
+          <Ionicons name="mail-outline" size={16} color={colors.teal600} />
+          <Text style={styles.supportText}>support@arus-sams.gov.my</Text>
+        </Pressable>
+        <Pressable style={styles.supportLink} onPress={() => Linking.openURL('tel:+6082000000')} hitSlop={6}>
+          <Ionicons name="call-outline" size={16} color={colors.teal600} />
+          <Text style={styles.supportText}>+60 82-000 000</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.slate50 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        {/* Brand and objectives (left panel in the PWA) */}
-        <View style={[styles.brandPanel, { paddingTop: insets.top + 32 }]}>
-          <Text style={styles.brandTitle}>Arus-SAMS</Text>
-          <Text style={styles.brandSubtitle}>School Asset Management & Flood Mitigation System</Text>
+    <AuthLayout
+      icon="shield-checkmark-outline"
+      title={
+        <Text style={authStyles.cardTitle} font="display">
+          Staff Access<Text style={{ color: colors.teal600, fontWeight: '700' }} font="display">@</Text>Portal
+        </Text>
+      }
+      subtitle={
+        <Text style={authStyles.cardSubtitle}>
+          Please sign in using your <Text style={styles.strong}>registered school email</Text>
+        </Text>
+      }
+      footer={footer}
+    >
+      <View style={{ gap: 16 }}>
+        {error ? <ErrorBox message={error} /> : null}
 
-          <View style={styles.objective}>
-            <Ionicons name="shield-checkmark-outline" size={28} color={colors.teal500} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.objectiveTitle}>Project Objective</Text>
-              <Text style={styles.objectiveText}>
-                To centralize asset tracking and provide real-time hydrological flood alerts for educational facilities.
-              </Text>
-            </View>
+        <Input
+          label="Institutional Email"
+          icon="mail-outline"
+          placeholder="teacher@school.edu.my"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          returnKeyType="next"
+        />
+
+        <View>
+          <View style={styles.passwordRow}>
+            <Text style={styles.fieldLabel}>ACCESS PASSWORD</Text>
+            <Pressable onPress={() => router.push('/forgot-password')} hitSlop={10}>
+              <Text style={styles.link}>Forgot Password?</Text>
+            </Pressable>
           </View>
-          <View style={styles.objective}>
-            <Ionicons name="information-circle-outline" size={28} color={colors.teal500} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.objectiveTitle}>System Reliability</Text>
-              <Text style={styles.objectiveText}>
-                Powered by iHYDRO live telemetry data, ensuring school assets are protected by proactive intelligence.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Login form (right panel in the PWA) */}
-        <View style={styles.formPanel}>
-          <Text style={styles.formTitle}>Staff Access Portal</Text>
-          <Text style={styles.formSubtitle}>Please sign in to continue</Text>
-
-          {error ? <ErrorBox message={error} /> : null}
-
-          <View>
-            <Text style={styles.fieldLabel}>INSTITUTIONAL EMAIL</Text>
-            <Input
-              placeholder="teacher@school.edu.my"
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              returnKeyType="next"
-            />
-          </View>
-
-          <View>
-            <View style={styles.passwordRow}>
-              <Text style={styles.fieldLabel}>ACCESS PASSWORD</Text>
-              <Pressable onPress={() => router.push('/forgot-password')} hitSlop={10}>
-                <Text style={styles.link}>Forgot Password?</Text>
-              </Pressable>
-            </View>
-            <View>
-              <Input
-                placeholder="••••••••"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoComplete="password"
-                textContentType="password"
-                returnKeyType="go"
-                onSubmitEditing={handleLogin}
-                style={{ paddingRight: 64 }}
-              />
+          <Input
+            icon="lock-closed-outline"
+            placeholder="••••••••"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
+            rightElement={
               <Pressable
                 onPress={() => setShowPassword((v) => !v)}
-                style={styles.showToggle}
+                style={styles.eye}
                 accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
               >
-                <Text style={styles.showToggleText}>{showPassword ? 'HIDE' : 'SHOW'}</Text>
+                <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.slate400} />
               </Pressable>
-            </View>
-          </View>
-
-          <Button title={loading ? 'Authenticating...' : 'Secure Login'} onPress={handleLogin} loading={loading} />
-
-          {/* Footer contact */}
-          <View style={styles.footer}>
-            <Text style={styles.footerLabel}>SYSTEM SUPPORT</Text>
-            <View style={styles.footerRow}>
-              <Ionicons name="mail-outline" size={16} color={colors.slate600} />
-              <Text style={styles.footerText}>support@arus-sams.gov.my</Text>
-            </View>
-            <View style={styles.footerRow}>
-              <Ionicons name="call-outline" size={16} color={colors.slate600} />
-              <Text style={styles.footerText}>+60 82-000 000</Text>
-            </View>
-          </View>
+            }
+          />
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+
+        <Pressable
+          onPress={handleLogin}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Sign In to Portal"
+          style={({ pressed }) => [styles.signIn, loading && { opacity: 0.6 }, pressed && { transform: [{ translateY: 1 }] }]}
+        >
+          {({ pressed }) => (
+            <LinearGradient
+              colors={pressed ? brandGradientPressed : brandGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.signInInner}
+            >
+              <View style={styles.signInIcon}>
+                <Ionicons name="lock-closed-outline" size={20} color={colors.white} />
+              </View>
+              <Text style={styles.signInText}>{loading ? 'Authenticating...' : 'Sign In to Portal'}</Text>
+              <Ionicons name="arrow-forward" size={20} color="rgba(255,255,255,0.85)" />
+            </LinearGradient>
+          )}
+        </Pressable>
+      </View>
+    </AuthLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  brandPanel: { backgroundColor: colors.slate900, paddingHorizontal: 28, paddingBottom: 32, gap: 20 },
-  brandTitle: { fontSize: 34, fontWeight: '900', color: colors.white },
-  brandSubtitle: { fontSize: 14, fontWeight: '500', color: colors.slate400, marginTop: -12 },
-  objective: { flexDirection: 'row', gap: 14 },
-  objectiveTitle: { fontWeight: '700', color: colors.white, fontSize: 15 },
-  objectiveText: { fontSize: 13, color: colors.slate400, marginTop: 2, lineHeight: 19 },
-  formPanel: { flex: 1, padding: 28, gap: 18, backgroundColor: colors.slate50 },
-  formTitle: { fontSize: 22, fontWeight: '800', color: colors.slate800, textAlign: 'center' },
-  formSubtitle: { fontSize: 14, color: colors.slate500, textAlign: 'center', marginTop: -12 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.slate500, marginBottom: 8, letterSpacing: 0.5 },
-  passwordRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  strong: { color: colors.teal700, fontWeight: '600' },
+  passwordRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.slate600, letterSpacing: 0.8 },
   link: { fontSize: 12, fontWeight: '700', color: colors.teal600 },
-  showToggle: { position: 'absolute', right: 0, top: 0, bottom: 0, paddingHorizontal: 14, justifyContent: 'center' },
-  showToggleText: { fontSize: 12, fontWeight: '700', color: colors.slate400 },
-  footer: { borderTopWidth: 1, borderTopColor: colors.slate200, paddingTop: 20, marginTop: 8, gap: 8 },
-  footerLabel: { fontSize: 12, fontWeight: '700', color: colors.slate400 },
-  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  footerText: { fontSize: 14, color: colors.slate600 },
+  eye: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  signIn: {
+    marginTop: 8,
+    borderRadius: radius.xl,
+    shadowColor: colors.teal600,
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  signInInner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.xl },
+  signInIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signInText: { flex: 1, color: colors.white, fontSize: 16, fontWeight: '600', letterSpacing: 0.3 },
+  supportLabel: { fontSize: 11, fontWeight: '700', color: colors.slate400, letterSpacing: 0.8, textAlign: 'center' },
+  supportLinks: { alignItems: 'center', gap: 8 },
+  supportLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
+  supportText: { fontSize: 13, fontWeight: '500', color: colors.slate600 },
 });

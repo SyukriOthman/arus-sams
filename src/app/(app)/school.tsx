@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { canForceSync } from '@/features/auth/roles';
 import { fetchSchool } from '@/features/school/api';
 import FloodDashboard from '@/features/telemetry/FloodDashboard';
 import { LoadingText, Screen } from '@/components/ui/Screen';
@@ -11,6 +11,7 @@ import Badge from '@/components/ui/Badge';
 import ErrorBox from '@/components/ui/ErrorBox';
 import type { School } from '@/types/database';
 import { colors, radius } from '@/theme/colors';
+import { MONO } from '@/theme/typography';
 
 function InfoRow({ icon, label, children }: { icon: keyof typeof Ionicons.glyphMap; label: string; children: React.ReactNode }) {
   return (
@@ -28,10 +29,11 @@ function InfoRow({ icon, label, children }: { icon: keyof typeof Ionicons.glyphM
 
 const NotSpecified = () => <Text style={styles.notSpecified}>Not specified</Text>;
 
-// Port of PWA components/SchoolProfile.jsx (read view) + the telemetry cards below it.
+// Port of PWA components/SchoolProfile.jsx (read view) + the flood dashboard below it
+// (telemetry cards and, during an evacuation, the Live Evacuation Task Board).
 // The edit form is not ported: school details are maintained on the web dashboard.
 export default function SchoolScreen() {
-  const { schoolId, role } = useAuth();
+  const { schoolId, role, staff } = useAuth();
   const [school, setSchool] = useState<School | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -117,7 +119,7 @@ export default function SchoolScreen() {
 
       {schoolId ? (
         <View style={{ marginTop: 8 }}>
-          <FloodDashboard schoolId={schoolId} canForceSync={canForceSync(role)} refreshKey={refreshKey} />
+          <FloodDashboard schoolId={schoolId} role={role} staffName={staff?.full_name} refreshKey={refreshKey} />
         </View>
       ) : null}
     </Screen>
@@ -139,6 +141,6 @@ const styles = StyleSheet.create({
   infoLabel: { fontSize: 12, fontWeight: '700', color: colors.slate400, letterSpacing: 0.5, marginBottom: 4 },
   addressLine: { fontSize: 16, fontWeight: '500', color: colors.slate800 },
   addressSub: { fontSize: 14, color: colors.slate600 },
-  coords: { fontFamily: 'monospace', fontSize: 14, color: colors.slate800 },
+  coords: { fontFamily: MONO, fontSize: 14, color: colors.slate800 },
   notSpecified: { fontStyle: 'italic', color: colors.slate400 },
 });

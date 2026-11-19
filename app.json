@@ -40,7 +40,8 @@
           "photosPermission": "Arus-SAMS needs access to your photos to scan a QR code from an image or set your profile picture.",
           "cameraPermission": "Arus-SAMS uses the camera to take audit photos."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "scheme": "arussams",
     "experiments": {

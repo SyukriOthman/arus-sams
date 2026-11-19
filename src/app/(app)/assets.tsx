@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { canManageQr as canManageQrFor } from '@/features/auth/roles';
-import { fetchAssetListData, generateQrId, saveGeneratedQr, type AssetListData } from '@/features/assets/api';
-import { matchesTab, TABS, type Tab } from '@/features/assets/status';
+import { canApproveDisposal, canEditAssets, canManageQr as canManageQrFor } from '@/features/auth/roles';
+import {
+  approveDisposal,
+  fetchAssetListData,
+  generateQrId,
+  rejectDisposal,
+  requestDisposal,
+  returnAssetToHome,
+  saveGeneratedQr,
+  subscribeAssetUpdates,
+  type AssetListData,
+} from '@/features/assets/api';
+import { matchesTab, tabsFor, type Tab } from '@/features/assets/status';
 import AssetAnalytics from '@/features/assets/AssetAnalytics';
-import AssetCard from '@/features/assets/AssetCard';
+import AssetCard, { type AssetAction } from '@/features/assets/AssetCard';
 import QrModal from '@/features/assets/QrModal';
 import QrImageRenderer from '@/features/assets/QrImageRenderer';
 import { printAllLabels } from '@/features/assets/qrPrint';
@@ -25,13 +36,16 @@ const SORTS: { field: SortField; label: string }[] = [
   { field: 'qr_code_id', label: 'Tag ID' },
 ];
 
-// Port of PWA features/assets/AssetMasterList.jsx.
-// Mobile is read-only (report MFR11): registering and editing assets stay on the web dashboard.
-// Kept from the PWA: analytics, status tabs, search, sorting, last usage status, QR modal,
-// Generate QR and Print All QR (Headmaster and Asset Teacher only).
+// Port of PWA features/assets/AssetMasterList.jsx (Sarawak_Refactoring).
+// Kept from the PWA: analytics, role-based status tabs (incl. Evacuated and the Headmaster's
+// Disposal Requests), search, sorting, last usage status, live updates, QR modal, Generate QR,
+// Print All QR, Request Disposal, Approve/Reject Disposal and Return Asset to Home Room.
+// Registering, editing and SPPA CSV import stay on the web dashboard (report MFR11).
 export default function AssetsScreen() {
   const { schoolId, role } = useAuth();
   const canManageQr = canManageQrFor(role);
+  const canEdit = canEditAssets(role);
+  const tabs = useMemo(() => tabsFor(role), [role]);
 
   const [data, setData] = useState<AssetListData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,6 +61,7 @@ export default function AssetsScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [pendingQr, setPendingQr] = useState<{ asset: Asset; qrId: string; newNumber: number } | null>(null);
+  const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!schoolId) return;
@@ -62,6 +77,14 @@ export default function AssetsScreen() {
     setLoading(true);
     load().finally(() => setLoading(false));
   }, [load]);
+
+  // Live updates: reload when any of this school's assets is updated (PWA Realtime channel).
+  useEffect(() => {
+    if (!schoolId) return;
+    return subscribeAssetUpdates(schoolId, () => {
+      load();
+    });
+  }, [schoolId, load]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -130,6 +153,60 @@ export default function AssetsScreen() {
     }
   };
 
+  // Confirmation texts and results match the PWA (window.confirm / alert become native dialogs).
+  const runAction = async (asset: Asset, action: AssetAction) => {
+    setBusyAssetId(asset.asset_id);
+    try {
+      if (action === 'requestDisposal') {
+        await requestDisposal(asset.asset_id);
+        Alert.alert('Disposal requested', `Disposal requested for ${asset.asset_name}.`);
+      } else if (action === 'approveDisposal') {
+        await approveDisposal(asset.asset_id);
+        Alert.alert('Disposal approved', `Disposal approved for ${asset.asset_name}.`);
+      } else if (action === 'rejectDisposal') {
+        await rejectDisposal(asset.asset_id);
+        Alert.alert('Disposal rejected', `Disposal rejected for ${asset.asset_name}.`);
+      } else {
+        await returnAssetToHome(asset);
+        showToast(`${asset.asset_name} returned to ${homePathOf(asset) || 'its original room'}`);
+      }
+      await load();
+    } catch (e) {
+      const what =
+        action === 'requestDisposal'
+          ? 'Failed to request disposal'
+          : action === 'approveDisposal'
+            ? 'Failed to approve disposal'
+            : action === 'rejectDisposal'
+              ? 'Failed to reject disposal'
+              : 'Failed to restore asset location';
+      Alert.alert(what, (e as Error).message);
+    } finally {
+      setBusyAssetId(null);
+    }
+  };
+
+  const homePathOf = (asset: Asset) =>
+    asset.home_location_id != null ? (data?.locationPaths[asset.home_location_id] ?? null) : null;
+
+  const handleAction = (asset: Asset, action: AssetAction) => {
+    const confirmText: Record<AssetAction, [string, string, string]> = {
+      requestDisposal: ['Request Disposal', `Are you sure you want to request disposal for ${asset.asset_name}?`, 'Request'],
+      approveDisposal: ['Approve Disposal', `Approve disposal for ${asset.asset_name}? This will permanently mark it as Disposed.`, 'Approve'],
+      rejectDisposal: ['Reject Disposal', `Reject disposal request for ${asset.asset_name}? This will return it to Active status.`, 'Reject'],
+      returnHome: [
+        'Return Asset to Home Room',
+        `Confirm that ${asset.asset_name} has been physically returned to ${homePathOf(asset) || 'its original room'}?`,
+        'Confirm',
+      ],
+    };
+    const [title, message, ok] = confirmText[action];
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: ok, style: action === 'approveDisposal' || action === 'requestDisposal' ? 'destructive' : 'default', onPress: () => runAction(asset, action) },
+    ]);
+  };
+
   const handlePrintAll = async () => {
     if (!data) return;
     setPrinting(true);
@@ -151,13 +228,17 @@ export default function AssetsScreen() {
       <Card style={{ padding: 16, gap: 12 }}>
         <View>
           <Text style={styles.title}>Asset Master List</Text>
-          <Text style={styles.subtitle}>View all physical assets registered to this school.</Text>
+          <Text style={styles.subtitle}>
+            {canEdit
+              ? 'Manage and track all physical assets registered to this school.'
+              : 'View all physical assets registered to this school.'}
+          </Text>
         </View>
         {hasQrAssets ? (
           <Button title="Print All QR" icon="print-outline" variant="secondary" compact onPress={handlePrintAll} loading={printing} />
         ) : null}
         {canManageQr ? (
-          <Text style={styles.webHint}>Register or edit assets on the web dashboard.</Text>
+          <Text style={styles.webHint}>Register, edit or import (SPPA CSV) assets on the web dashboard.</Text>
         ) : null}
       </Card>
 
@@ -167,7 +248,7 @@ export default function AssetsScreen() {
 
       <Card style={{ padding: 12, gap: 12 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <Pressable
               key={t}
               onPress={() => setTab(t)}
@@ -234,12 +315,16 @@ export default function AssetsScreen() {
         renderItem={({ item }) => (
           <AssetCard
             asset={item}
-            locationPath={(item.location_id != null && data?.locationPaths[item.location_id]) || 'Unassigned'}
+            locationPath={(item.location_id != null && data?.locationPaths[item.location_id]) || ''}
+            homePath={homePathOf(item)}
             usage={data?.lastUsage[item.asset_id]}
-            canManageQr={canManageQr}
+            canEdit={canEdit}
+            disposalReview={tab === 'Disposal Requests' && canApproveDisposal(role)}
             generating={pendingQr?.asset.asset_id === item.asset_id}
+            busy={busyAssetId === item.asset_id}
             onOpenQr={setQrAsset}
             onGenerateQr={handleGenerateQr}
+            onAction={handleAction}
           />
         )}
       />

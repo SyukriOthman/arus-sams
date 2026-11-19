@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import { useIsFocused } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { scanFromURLAsync } from 'expo-camera';
@@ -24,6 +25,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import ErrorBox from '@/components/ui/ErrorBox';
 import { colors, radius } from '@/theme/colors';
+import { MONO } from '@/theme/typography';
 
 type InputTab = 'camera' | 'upload' | 'manual';
 
@@ -310,7 +312,7 @@ export default function AuditScreen() {
                 loading={assetLoading}
               />
               <Text style={styles.centerHint}>
-                Format: <Text style={{ fontFamily: 'monospace' }}>SCHOOLCODE-00000</Text>
+                Format: <Text style={{ fontFamily: MONO }}>SCHOOLCODE-00000</Text>
               </Text>
             </View>
           ) : null}
@@ -461,7 +463,7 @@ const styles = StyleSheet.create({
   uploadSub: { fontSize: 12, color: colors.slate400, textAlign: 'center' },
   manualLabel: { fontSize: 12, fontWeight: '700', color: colors.slate500, letterSpacing: 0.8 },
   manualSub: { fontSize: 12, color: colors.slate400, marginTop: 2 },
-  manualInput: { fontFamily: 'monospace', fontSize: 16, letterSpacing: 2, minHeight: 52 },
+  manualInput: { fontFamily: MONO, fontSize: 16, letterSpacing: 2, minHeight: 52 },
   loadingTitle: { fontSize: 14, fontWeight: '700', color: colors.slate600 },
   loadingSub: { fontSize: 12, color: colors.slate400 },
   notFoundHead: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.red50, borderBottomWidth: 1, borderBottomColor: colors.red200 },
@@ -472,7 +474,7 @@ const styles = StyleSheet.create({
   foundStatus: { borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 2 },
   foundStatusText: { color: colors.white, fontSize: 12, fontWeight: '700' },
   assetName: { fontSize: 16, fontWeight: '700', color: colors.slate900 },
-  qrId: { fontFamily: 'monospace', color: colors.teal600, fontSize: 14, marginTop: 4 },
+  qrId: { fontFamily: MONO, color: colors.teal600, fontSize: 14, marginTop: 4 },
   regNo: { fontSize: 12, color: colors.slate400, marginTop: 2 },
   infoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   infoTile: { flexBasis: '48%', flexGrow: 1, backgroundColor: colors.slate50, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.slate100, padding: 12 },

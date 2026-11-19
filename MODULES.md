@@ -1,8 +1,9 @@
 # Arus-SAMS Mobile: module progress tracker
 
 This app is a React Native (Expo SDK 58 + TypeScript) port of the **mobile screens that already
-exist in the FYP1 PWA** (`../arus-sams`). New FYP2 features are listed at the bottom and are
-**not built yet** on purpose.
+exist in the PWA** (`../arus-sams`). It now follows the PWA's **`Sarawak_Refactoring`** branch
+(KaiKentt/arus-sams `128ba6a`); the first port was from `9622da4`. New FYP2 features are listed at the
+bottom and are **not built yet** on purpose.
 
 Update the status column when a module is finished, so a new Claude session (or teammate) can
 pick up where the last one stopped.
@@ -15,11 +16,47 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
 |---|---|---|---|---|
 | M0 | Project setup, theme, UI kit, Supabase client | ✅ | `src/supabaseClient.js`, `components/ui/*` | `src/lib/*`, `src/theme/colors.ts`, `src/components/ui/*`, `src/types/*` |
 | M1 | Auth: login, forgot password, session, roles | ✅ | `features/auth/Auth.jsx`, `ForgotPassword.jsx`, `hooks/useArusAuth.js` | `src/app/login.tsx`, `src/app/forgot-password.tsx`, `src/features/auth/*` |
-| M2 | App shell: drawer (sidebar), top bar, flood alert banner | ✅ | `components/Sidebar.jsx`, `TopMobileBar.jsx`, `AlertBanner.jsx`, `App.jsx` | `src/app/_layout.tsx`, `src/app/(app)/_layout.tsx`, `src/components/DrawerContent.tsx`, `TopBar.tsx`, `AlertBanner.tsx`, `src/features/telemetry/useFloodAlert.ts` |
+| M2 | App shell: drawer (sidebar), top bar | ✅ | `components/Sidebar.jsx`, `TopMobileBar.jsx`, `App.jsx` | `src/app/_layout.tsx`, `src/app/(app)/_layout.tsx`, `src/components/DrawerContent.tsx`, `TopBar.tsx` |
 | M3 | Master Asset List (read-only) + QR view/share/print/generate | ✅ | `features/assets/AssetMasterList.jsx`, `AssetAnalytics.jsx`, `hooks/useAssets.js` | `src/app/(app)/assets.tsx`, `src/features/assets/*` |
 | M4 | QR Audit Input (camera, image, manual, audit form) | ✅ | `pages/MobileAudit.jsx` | `src/app/(app)/audit.tsx`, `src/features/audit/*` |
 | M5 | School Profile (view) + flood telemetry dashboard | ✅ | `components/SchoolProfile.jsx`, `features/telemetry/SchoolFloodDashboard.jsx` | `src/app/(app)/school.tsx`, `src/features/school/*`, `src/features/telemetry/*` |
 | M6 | My Profile (avatar, change password) | ✅ | `features/auth/UserProfile.jsx` | `src/app/(app)/profile.tsx`, `src/features/profile/*` |
+| M7 | Sarawak_Refactoring sync: new theme and fonts, auth screens, sidebar, asset list workflows | ✅ | see "Sarawak_Refactoring sync" below | see below |
+| M8 | Evacuation workflow: Confirm Evacuation, Live Evacuation Task Board, Evacuation Tasks menu item | ✅ | `features/telemetry/EvacuationTracker.jsx`, `useFloodDashboard.js`, `DashboardHeader.jsx`, `Sidebar.jsx` | `src/app/(app)/evacuation.tsx`, `src/features/evacuation/*`, `src/features/telemetry/*` |
+
+### Sarawak_Refactoring sync (what changed from the first port)
+- **Theme**: DM Sans body and Sora headings (`src/theme/typography.ts`, `src/components/ui/AppText.tsx`),
+  slate-50 page background, teal→emerald gradient primary button, white secondary button, ghost variant,
+  rounded-2xl cards with soft shadow and optional tri-tone accent bar, rounded-full badges with new
+  `normal` / `alert` variants (warning is now orange), inputs with uppercase labels, left icon and right element.
+- **Login / Forgot Password**: new `AuthLayout` (light teal backdrop with drifting glows, hero, SK Rantau Panjang
+  badge, frosted card, partner strip), "Staff Access@Portal" with icon fields, eye toggle and the large
+  "Sign In to Portal" button.
+- **Menu and top bar**: glowing brand dot, gradient active item; red pulsing **Evacuation Tasks · LIVE** item for
+  all school roles while evacuation orders are pending or in progress (Realtime). The red flood **AlertBanner was
+  removed**, as in the PWA (`AlertBanner.tsx` and `useFloodAlert.ts` deleted).
+- **Master Asset List**: tabs All / Operational / **Evacuated** / **Request for Audit** / **Disposal Requests**
+  (Headmaster only) / In Repair / Written Off; live reload on asset updates; Headmaster and Asset Teacher can
+  **Request Disposal** and **Return Asset to Home Room** (evacuated assets show "Temp Safe Zone" and their home
+  room); the Headmaster can **Approve / Reject** on the Disposal Requests tab. Edit and SPPA CSV import stay on the web.
+- **Asset Analytics**: six tiles (Total, Operational, Audit Req, Disposal Req, In Repair, Written Off).
+- **Flood dashboard**: split into `useFloodDashboard`, `DashboardHeader`, `TelemetryCard`; Force Sync now for
+  Headmaster **and Asset Teacher**, waits up to 60 s and errors if no school row was updated; new
+  **Confirm Evacuation** (RPC `generate_evacuation_plan`); the Live Evacuation Task Board shows under the cards.
+- **Evacuation Task Board**: progress bar, origin-room filter, Hide Evacuated, Moving Now / Release /
+  Mark Evacuated, Sync Now, End Evacuation (stand-down) for Headmaster and Asset Teacher, live updates.
+
+### Where the branch and an earlier mobile fix overlapped
+Rule used: follow the PWA branch, and keep a mobile fix only where it fixes a real bug.
+- **Followed the PWA**: alert banner removed; Force Sync role and 60 s wait; empty telemetry shows only the
+  "no stations" card (no header).
+- **Kept (real bugs)**: Badge `success` keeps its green style (the PWA's new Badge still has no `success`
+  variant, so Active assets and role badges render grey there); the School Profile task board records the
+  signed-in name when a task is claimed (the PWA's embedded board records "Staff Member"); every other earlier
+  fix below still applies because the PWA files involved (QR audit, profile, school profile, auth hook) did not change.
+- **Mobile adaptations**: the PWA's `window.confirm` / `alert` are native dialogs; the room filter is a row of
+  chips instead of a dropdown; the stand-alone Evacuation Tasks screen shows "No active evacuation" instead of a
+  blank page when the evacuation ends; the PWA's `evacuation_generated` window event is an in-app event.
 
 ### Deliberately left on the web dashboard (not ported)
 Asset Registration, Edit Asset, Location Manager, Manage School Staff, Ministry Portal (superadmin),
@@ -28,9 +65,7 @@ School Profile editing, iHYDRO simulator. Superadmin accounts are told to use th
 ### Fixes applied while porting (differences from the PWA)
 - Real Supabase session saved in SecureStore (iOS Keychain / Android Keystore), restored on app start.
   The PWA stored a copy of the staff row in `localStorage` ("demo_session").
-- Flood alert banner only reacts to the user's school stations, treats `status = 'danger'` as
-  critical (the Python scraper never sets `is_critical`), checks the latest reading on start, and
-  shows the real station name (PWA hard-coded "BATU KAWA" and misspelt "TELEMENTRY").
+- ~~Flood alert banner fixes~~: the banner was removed in Sarawak_Refactoring (see above).
 - Telemetry and staff queries use `.maybeSingle()` so "no rows" is not treated as an error.
 - Audit date and time use the phone's local time. The PWA used the UTC date, so audits before 8am
   Malaysia time were filed under the previous day (also affected "Today's Audits").
@@ -56,7 +91,7 @@ Edge Function, change only that function.
 | Audit sessions (create, progress, close, history) | MFR15, MFR16, MFR28, MFR29 |
 | Location mismatch check during audit | MFR21–MFR23 |
 | Duplicate audit warning | MFR26 |
-| Evacuation priority list (normalised MCDA via Postgres RPC) + evacuation status updates | MFR46–MFR50 |
+| Evacuation priority list: normalised MCDA scoring (the current `generate_evacuation_plan` RPC is the web team's version) | MFR46–MFR50 |
 | Mobile reports + PDF export + share sheet + post-disaster report | MFR40–MFR45 |
 | Filtered/bulk QR package by category, location, H/R, year | MFR09, MFR10 |
 | 30-minute auto-lock with biometric re-login (expo-local-authentication) | MNFR17 |

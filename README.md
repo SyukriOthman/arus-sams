@@ -1,14 +1,18 @@
 # Arus-SAMS Mobile
 
-React Native (Expo) mobile app for Arus-SAMS, ported from the mobile screens of the FYP1 PWA.
-It uses the same Supabase backend as the web dashboard.
+React Native (Expo) mobile app for Arus-SAMS, ported from the mobile screens of the PWA
+(`Sarawak_Refactoring` branch of the web repo). It uses the same Supabase backend as the web dashboard.
 
 ## What's in it
-- Login and forgot password (school staff only; Ministry accounts use the web dashboard)
-- Navy side menu like the PWA, with the red flood alert banner on every screen
-- **Master Asset List**: analytics, status tabs, search, sort, QR code view, share, print, Generate QR, Print All QR
+- Login and forgot password with the PWA's new look (school staff only; Ministry accounts use the web dashboard)
+- Navy side menu like the PWA, with a red **Evacuation Tasks · LIVE** item while an evacuation is active
+- **Master Asset List**: analytics, status tabs (incl. Evacuated and the Headmaster's Disposal Requests), search,
+  sort, live updates, QR code view, share, print, Generate QR, Print All QR, request / approve / reject disposal,
+  return an evacuated asset to its home room
 - **QR Audit Input**: native camera scanner, scan from an image, type the QR ID, audit form with photo, today's audits
-- **School Profile**: school details and Early Warning Telemetry cards (Headmaster can Force Sync)
+- **School Profile**: school details, Early Warning Telemetry cards, Confirm Evacuation and Force Sync
+  (Headmaster and Asset Teacher), and the Live Evacuation Task Board
+- **Evacuation Tasks**: live task board where staff claim, move and mark assets evacuated
 - **My Profile**: change picture, change password
 
 See `MODULES.md` for module status, the fixes made while porting, and the FYP2 features not built yet.

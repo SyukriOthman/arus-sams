@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import Text from '@/components/ui/AppText';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -11,6 +12,7 @@ import Input from '@/components/ui/Input';
 import ErrorBox from '@/components/ui/ErrorBox';
 import { colors, radius } from '@/theme/colors';
 import { roleLabel } from '@/lib/format';
+import { MONO } from '@/theme/typography';
 
 function PasswordField({
   label,
@@ -188,7 +190,7 @@ export default function ProfileScreen() {
           {fields.map((f) => (
             <View key={f.label} style={styles.field}>
               <Text style={styles.fieldLabel}>{f.label.toUpperCase()}</Text>
-              <Text style={[styles.fieldValue, f.mono && { fontFamily: 'monospace' }]} numberOfLines={2}>
+              <Text style={[styles.fieldValue, f.mono && { fontFamily: MONO }]} numberOfLines={2}>
                 {f.value}
               </Text>
             </View>
