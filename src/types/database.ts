@@ -1,0 +1,93 @@
+// Hand-written row types for the tables the mobile app uses.
+// TODO (report MNFR20): replace with generated types so web and mobile share one source:
+//   npx supabase gen types typescript --project-id bjstxamhuhepjtxywkmc > src/types/supabase.ts
+
+export type Role = 'superadmin' | 'headmaster' | 'asset_teacher' | 'standard_teacher';
+
+export type Staff = {
+  id: string;
+  full_name: string;
+  role: Role;
+  email: string;
+  school_id: string | null;
+  phone_no?: string | null;
+  ic_number?: string | null;
+  profile_pic?: string | null;
+};
+
+export type School = {
+  school_id: string;
+  school_code: string | null;
+  school_name: string | null;
+  address_line: string | null;
+  postcode: string | null;
+  city: string | null;
+  state: string | null;
+  ptj_code: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  contact_no: string | null;
+  branch_code?: string | null;
+  last_qr_number?: number | null;
+  sync_requested?: boolean | null;
+};
+
+export type AssetStatus =
+  | 'Active'
+  | 'Audit Requested'
+  | 'Disposal Requested'
+  | 'Under Maintenance'
+  | 'Broken'
+  | 'Lost'
+  | 'Disposed';
+
+export type Asset = {
+  asset_id: string;
+  asset_name: string;
+  registration_no: string | null;
+  qr_code_id: string | null;
+  qr_code_url?: string | null;
+  category: string | null;
+  status: AssetStatus | string | null;
+  csp_height: number | null;
+  location_id: number | null;
+  school_id: string;
+  created_at?: string;
+};
+
+export type LocationRow = {
+  location_id: number;
+  school_id: string;
+  parent_location_id: number | null;
+  location_name: string;
+  location_type: 'block' | 'floor' | 'room';
+  elevation_offset: number | null;
+  is_safe_zone: boolean | null;
+};
+
+export type AssetCondition =
+  | 'Good'
+  | 'Needs Maintenance'
+  | 'Damaged'
+  | 'Missing'
+  | 'Recommended for Disposal';
+
+export type UsageStatus = 'In Use' | 'Not In Use';
+
+export type AssetInspectionInsert = {
+  asset_id: string;
+  staff_id: string | null;
+  session_id: string | null;
+  asset_condition: AssetCondition;
+  usage_status: UsageStatus;
+  is_submerged: boolean;
+  inspection_date: string;
+  inspection_time: string;
+  inspector_name: string;
+  remarks: string | null;
+  follow_up_action: string | null;
+  image_url: string | null;
+  verified_at: string;
+};
+
+export type WaterStatus = 'normal' | 'alert' | 'warning' | 'danger' | 'unknown';
