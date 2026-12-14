@@ -16,6 +16,11 @@ import {
   TrashIcon,
   ArrowUturnLeftIcon,
   ShieldCheckIcon,
+  ExclamationTriangleIcon,
+  PhotoIcon,
+  PaperAirplaneIcon,
+  ArchiveBoxXMarkIcon,
+  InformationCircleIcon,
 } from "@heroicons/react/24/outline";
 
 import ImportAssetsModal from "./ImportAssetsModal";
@@ -30,6 +35,53 @@ import {
   generateAndSaveQR,
   incrementQrCounter,
 } from "../../hooks/useAssets";
+
+const DISPOSAL_BUCKET = "disposal-evidence";
+
+async function compressImageFile(file, maxWidth = 1024, quality = 0.65) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = Math.min(1, maxWidth / img.width);
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, width, height);
+
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error("Failed to compress image."));
+            return;
+          }
+          const baseName = file.name.replace(/\.[^.]+$/, "") || "evidence";
+          resolve(
+            new File([blob], `${baseName}.jpg`, {
+              type: "image/jpeg",
+            }),
+          );
+        },
+        "image/jpeg",
+        quality,
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Could not read selected image."));
+    };
+
+    img.src = objectUrl;
+  });
+}
 
 // ── Sort button ───────────────────────────────────────────────────────────────
 
@@ -153,95 +205,94 @@ function QrModal({ asset, locationPath, schoolName, onClose }) {
   };
 
   return (
-    <div
-      className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4"
-      onClick={onClose}
-    >
-      <Card className="w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <h2 className="text-base font-bold text-slate-800">Asset QR Code</h2>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <XMarkIcon className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-5 text-center">
-          {/* QR image */}
-          <div className="flex items-center justify-center mb-4">
-            {qrDataUrl ? (
-              <img
-                src={qrDataUrl}
-                alt={`QR code for ${asset.qr_code_id}`}
-                className="w-56 h-56 border border-slate-100 rounded-xl"
-              />
-            ) : (
-              <div className="w-56 h-56 flex items-center justify-center bg-slate-50 rounded-xl border border-slate-200">
-                <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-              </div>
-            )}
-          </div>
-
-          {/* IDs */}
-          <p className="font-mono font-bold text-teal-600 text-lg tracking-wide mb-1">
-            {asset.qr_code_id}
-          </p>
-          {asset.registration_no && (
-            <p className="text-xs text-slate-400 break-all mb-3">
-              {asset.registration_no}
-            </p>
-          )}
-
-          {/* Asset details */}
-          <div className="text-left bg-slate-50 rounded-xl p-3 mb-4 space-y-1">
-            <p className="text-sm font-bold text-slate-800">
-              {asset.asset_name}
-            </p>
-            {asset.category && (
-              <p className="text-xs text-slate-500">{asset.category}</p>
-            )}
-            {locationPath && (
-              <p className="text-xs text-slate-400">{locationPath}</p>
-            )}
-            {schoolName && (
-              <p className="text-xs text-slate-400">{schoolName}</p>
-            )}
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex flex-col sm:flex-row gap-3 mb-3">
-            <Button
-              onClick={handleDownload}
-              disabled={!qrDataUrl}
-              className="flex-1 py-2.5 text-sm"
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <div className="relative z-10 w-full max-w-sm">
+        <Card className="w-full">
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+            <h2 className="text-base font-bold text-slate-800">Asset QR Code</h2>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
             >
-              <ArrowDownTrayIcon className="w-4 h-4" />
-              Download PNG
-            </Button>
+              <XMarkIcon className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="p-5 text-center">
+            <div className="flex items-center justify-center mb-4">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`QR code for ${asset.qr_code_id}`}
+                  className="w-56 h-56 border border-slate-100 rounded-xl"
+                />
+              ) : (
+                <div className="w-56 h-56 flex items-center justify-center bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                </div>
+              )}
+            </div>
+
+            <p className="font-mono font-bold text-teal-600 text-lg tracking-wide mb-1">
+              {asset.qr_code_id}
+            </p>
+            {asset.registration_no && (
+              <p className="text-xs text-slate-400 break-all mb-3">
+                {asset.registration_no}
+              </p>
+            )}
+
+            <div className="text-left bg-slate-50 rounded-xl p-3 mb-4 space-y-1">
+              <p className="text-sm font-bold text-slate-800">
+                {asset.asset_name}
+              </p>
+              {asset.category && (
+                <p className="text-xs text-slate-500">{asset.category}</p>
+              )}
+              {locationPath && (
+                <p className="text-xs text-slate-400">{locationPath}</p>
+              )}
+              {schoolName && (
+                <p className="text-xs text-slate-400">{schoolName}</p>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 mb-3">
+              <Button
+                onClick={handleDownload}
+                disabled={!qrDataUrl}
+                className="flex-1 py-2.5 text-sm"
+              >
+                <ArrowDownTrayIcon className="w-4 h-4" />
+                Download PNG
+              </Button>
+              <Button
+                onClick={handlePrint}
+                disabled={!qrDataUrl}
+                variant="secondary"
+                className="flex-1 py-2.5 text-sm"
+              >
+                <PrinterIcon className="w-4 h-4" />
+                Print Label
+              </Button>
+            </div>
+
             <Button
-              onClick={handlePrint}
-              disabled={!qrDataUrl}
+              onClick={onClose}
               variant="secondary"
-              className="flex-1 py-2.5 text-sm"
+              className="w-full py-2.5 text-sm"
             >
-              <PrinterIcon className="w-4 h-4" />
-              Print Label
+              Close
             </Button>
           </div>
-
-          <Button
-            onClick={onClose}
-            variant="secondary"
-            className="w-full py-2.5 text-sm"
-          >
-            Close
-          </Button>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -304,7 +355,6 @@ async function loadMasterListData(schoolId) {
   return { assets, usageMap, paths, schoolName };
 }
 
-
 export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const [assets, setAssets] = useState([]);
   const [locationPaths, setLocationPaths] = useState({});
@@ -312,9 +362,9 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const [schoolName, setSchoolName] = useState("");
   const [loading, setLoading] = useState(true);
 
-  // New State for Filtering
+  // Filtering
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState("All");
+  const [activeTab, setActiveTab] = useState("Operational");
 
   const [editingAsset, setEditingAsset] = useState(null);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -322,10 +372,33 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const [qrToast, setQrToast] = useState(null);
   const [generatingQrFor, setGeneratingQrFor] = useState(null);
 
+  // Custom Headmaster Disposal Modal State: { asset, mode: "request" | "finalize" }
+  const [disposalModal, setDisposalModal] = useState(null);
+  const [disposalRemarks, setDisposalRemarks] = useState("");
+  const [evidenceFile, setEvidenceFile] = useState(null);
+  const [evidencePreviewUrl, setEvidencePreviewUrl] = useState("");
+  const [disposalError, setDisposalError] = useState("");
+  const [disposingAssetId, setDisposingAssetId] = useState(null);
+  const [infoModalAsset, setInfoModalAsset] = useState(null);
+
   const [sortField, setSortField] = useState(null);
   const [sortDir, setSortDir] = useState("asc");
 
   const canEdit = userRole === "headmaster" || userRole === "asset_teacher";
+  const isHeadmaster = userRole === "headmaster";
+
+  const showToast = (msg) => {
+    setQrToast(msg);
+    setTimeout(() => setQrToast(null), 4000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (evidencePreviewUrl) {
+        URL.revokeObjectURL(evidencePreviewUrl);
+      }
+    };
+  }, [evidencePreviewUrl]);
 
   // Dynamically generate tabs based on user role
   const TABS = useMemo(() => {
@@ -335,14 +408,14 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       "Evacuated",
       "Request for Audit",
       "In Repair",
-      "Written Off",
+      "Disposed",
+      "Lost",
     ];
-    if (userRole === "headmaster") {
-      // Insert the special Disposal Requests tab at index 4
+    if (isHeadmaster) {
       base.splice(4, 0, "Disposal Requests");
     }
     return base;
-  }, [userRole]);
+  }, [isHeadmaster]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -353,10 +426,9 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     }
   };
 
-  // 1. First layer of sorting: Text Search and Tabs
+  // 1. Text Search and Tabs
   const filteredAssets = useMemo(() => {
     return assets.filter((asset) => {
-      // Text Search
       const matchesSearch =
         (asset.asset_name || "")
           .toLowerCase()
@@ -367,7 +439,6 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
 
       if (!matchesSearch) return false;
 
-      // Status Tab Filter
       if (activeTab === "All") return true;
       if (activeTab === "Operational" && asset.status === "Active") return true;
       if (activeTab === "Evacuated" && Boolean(asset.home_location_id))
@@ -379,7 +450,8 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
         return true;
       if (
         activeTab === "Disposal Requests" &&
-        asset.status === "Disposal Requested"
+        (asset.status === "Disposal Requested" ||
+          asset.status === "Disposal Approved")
       )
         return true;
       if (
@@ -387,17 +459,14 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
         (asset.status === "Under Maintenance" || asset.status === "Broken")
       )
         return true;
-      if (
-        activeTab === "Written Off" &&
-        (asset.status === "Lost" || asset.status === "Disposed")
-      )
-        return true;
+      if (activeTab === "Disposed" && asset.status === "Disposed") return true;
+      if (activeTab === "Lost" && asset.status === "Lost") return true;
 
       return false;
     });
   }, [assets, searchTerm, activeTab]);
 
-  // 2. Second layer: Sorting the filtered results
+  // 2. Sorting
   const sortedAssets = useMemo(() => {
     if (!sortField) return filteredAssets;
     return [...filteredAssets].sort((a, b) => {
@@ -409,7 +478,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     });
   }, [filteredAssets, sortField, sortDir]);
 
- const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     if (!schoolId) return;
     setLoading(true);
     try {
@@ -471,8 +540,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       const { qrId, newNumber } = await generateQrId(supabase, schoolId);
       await generateAndSaveQR(supabase, assetId, qrId);
       await incrementQrCounter(supabase, schoolId, newNumber);
-      setQrToast(`QR generated: ${qrId}`);
-      setTimeout(() => setQrToast(null), 4000);
+      showToast(`QR generated: ${qrId}`);
       fetchData();
     } catch (err) {
       alert("QR generation failed: " + err.message);
@@ -554,66 +622,146 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     printWindow.document.close();
   };
 
-  const handleRequestDisposal = async (assetId, assetName) => {
-    const confirmDisposal = window.confirm(
-      `Are you sure you want to request disposal for ${assetName}?`,
-    );
-    if (!confirmDisposal) return;
-
-    try {
-      const { error } = await supabase
-        .from("assets")
-        .update({ status: "Disposal Requested" })
-        .eq("asset_id", assetId);
-
-      if (error) throw error;
-
-      alert(`Disposal requested for ${assetName}.`);
-      fetchData();
-    } catch (err) {
-      alert("Failed to request disposal: " + err.message);
+  const resetDisposalModalState = () => {
+    if (evidencePreviewUrl) {
+      URL.revokeObjectURL(evidencePreviewUrl);
     }
+    setDisposalModal(null);
+    setDisposalRemarks("");
+    setEvidenceFile(null);
+    setEvidencePreviewUrl("");
+    setDisposalError("");
   };
 
-  const handleApproveDisposal = async (assetId, assetName) => {
-    const confirm = window.confirm(
-      `Approve disposal for ${assetName}? This will permanently mark it as Disposed.`,
-    );
-    if (!confirm) return;
-
-    try {
-      const { error } = await supabase
-        .from("assets")
-        .update({ status: "Disposed" })
-        .eq("asset_id", assetId);
-
-      if (error) throw error;
-
-      alert(`Disposal approved for ${assetName}.`);
-      fetchData();
-    } catch (err) {
-      alert("Failed to approve disposal: " + err.message);
-    }
+  const openDisposalModal = (asset, mode) => {
+    resetDisposalModalState();
+    setDisposalModal({ asset, mode });
   };
 
-  const handleRejectDisposal = async (assetId, assetName) => {
-    const confirm = window.confirm(
-      `Reject disposal request for ${assetName}? This will return it to Active status.`,
-    );
-    if (!confirm) return;
+  const closeDisposalModal = () => {
+    if (disposingAssetId) return;
+    resetDisposalModalState();
+  };
+
+  const handleEvidenceFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (evidencePreviewUrl) {
+      URL.revokeObjectURL(evidencePreviewUrl);
+    }
+
+    if (!file) {
+      setEvidenceFile(null);
+      setEvidencePreviewUrl("");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      setDisposalError("Please select a valid image file (JPG, PNG, or WEBP).");
+      setEvidenceFile(null);
+      setEvidencePreviewUrl("");
+      return;
+    }
+
+    setDisposalError("");
+    setEvidenceFile(file);
+    setEvidencePreviewUrl(URL.createObjectURL(file));
+  };
+
+  // Handles Stage 1 (Headmaster Request with required comment + photo) and Stage 3 (Final Disposal)
+  const handleConfirmDisposalAction = async (e) => {
+    e.preventDefault();
+    if (!disposalModal) return;
+
+    const { asset, mode } = disposalModal;
+    const trimmedRemarks = disposalRemarks.trim();
+
+    if (mode === "request") {
+      if (!trimmedRemarks) {
+        setDisposalError("Justification comment is required for disposal.");
+        return;
+      }
+      if (!evidenceFile) {
+        setDisposalError(
+          "An evidence photo is required to justify the disposal request.",
+        );
+        return;
+      }
+    }
+
+    setDisposingAssetId(asset.asset_id);
+    setDisposalError("");
 
     try {
-      const { error } = await supabase
-        .from("assets")
-        .update({ status: "Active" })
-        .eq("asset_id", assetId);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-      if (error) throw error;
+      if (mode === "request") {
+        const compressedFile = await compressImageFile(evidenceFile, 1024, 0.65);
+        const filePath = `${schoolId || "school"}/${asset.asset_id}-${Date.now()}.jpg`;
 
-      alert(`Disposal rejected for ${assetName}.`);
-      fetchData();
+        const { error: uploadError } = await supabase.storage
+          .from(DISPOSAL_BUCKET)
+          .upload(filePath, compressedFile, {
+            cacheControl: "3600",
+            contentType: "image/jpeg",
+            upsert: false,
+          });
+
+        if (uploadError) {
+          throw new Error(`Photo upload failed: ${uploadError.message}`);
+        }
+
+        const {
+          data: { publicUrl },
+        } = supabase.storage.from(DISPOSAL_BUCKET).getPublicUrl(filePath);
+
+        const { error } = await supabase
+          .from("assets")
+          .update({
+            status: "Disposal Requested",
+            disposal_requested_by: user?.id || null,
+            disposal_requested_at: new Date().toISOString(),
+            disposal_approved_by: null,
+            disposal_approved_at: null,
+            disposal_remarks: trimmedRemarks,
+            disposal_evidence_url: publicUrl,
+          })
+          .eq("asset_id", asset.asset_id);
+
+        if (error) throw error;
+
+        showToast(
+          `Disposal request and photo submitted to Ministry for ${asset.asset_name}.`,
+        );
+      } else {
+        if (asset.status !== "Disposal Approved") {
+          throw new Error(
+            "This asset must be approved by the Ministry before disposal.",
+          );
+        }
+
+        const { error } = await supabase
+          .from("assets")
+          .update({
+            status: "Disposed",
+            disposed_by: user?.id || null,
+            disposed_at: new Date().toISOString(),
+          })
+          .eq("asset_id", asset.asset_id)
+          .eq("status", "Disposal Approved");
+
+        if (error) throw error;
+
+        showToast(`${asset.asset_name} marked as permanently Disposed.`);
+      }
+
+      resetDisposalModalState();
+      await fetchData();
     } catch (err) {
-      alert("Failed to reject disposal: " + err.message);
+      setDisposalError(err.message || "Failed to process disposal action.");
+    } finally {
+      setDisposingAssetId(null);
     }
   };
 
@@ -636,14 +784,12 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
 
       if (error) throw error;
 
-      setQrToast(`${asset.asset_name} returned to ${homePath}`);
-      setTimeout(() => setQrToast(null), 4000);
+      showToast(`${asset.asset_name} returned to ${homePath}`);
       fetchData();
     } catch (err) {
       alert("Failed to restore asset location: " + err.message);
     }
   };
-
 
   const closeQrModal = useCallback(() => setQrModalAsset(null), []);
 
@@ -660,9 +806,9 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     <div className="fade-in space-y-6 relative">
       {/* Toast */}
       {qrToast && (
-        <div className="fixed top-4 right-4 z-50 px-5 py-3 bg-teal-600 text-white text-sm font-bold rounded-xl shadow-lg animate-pulse flex items-center gap-2">
-          <CheckCircleIcon className="w-5 h-5" />
-          {qrToast}
+        <div className="fixed top-4 right-4 z-50 px-5 py-3 bg-teal-600 text-white text-sm font-bold rounded-xl shadow-lg flex items-center gap-2">
+          <CheckCircleIcon className="w-5 h-5 shrink-0" />
+          <span>{qrToast}</span>
         </div>
       )}
 
@@ -691,24 +837,24 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
               </Button>
             )}
             {canEdit && (
-           <>
-             <Button
-               onClick={() => setShowImportModal(true)}
-               variant="secondary"
-               className="px-4 py-2.5 text-sm"
-             >
-               <ArrowUpTrayIcon className="w-4 h-4" />
-               <span>Import SPPA CSV</span>
-             </Button>
-             <Button
-               onClick={() => navigate("asset-registration")}
-               className="px-4 py-2.5 text-sm"
-             >
-               <PlusIcon className="w-4 h-4" />
-               Register New Asset
-             </Button>
-           </>
-         )}
+              <>
+                <Button
+                  onClick={() => setShowImportModal(true)}
+                  variant="secondary"
+                  className="px-4 py-2.5 text-sm"
+                >
+                  <ArrowUpTrayIcon className="w-4 h-4" />
+                  <span>Import SPPA CSV</span>
+                </Button>
+                <Button
+                  onClick={() => navigate("asset-registration")}
+                  className="px-4 py-2.5 text-sm"
+                >
+                  <PlusIcon className="w-4 h-4" />
+                  Register New Asset
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </Card>
@@ -802,10 +948,12 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
               ) : (
                 sortedAssets.map((asset) => {
                   const usage = lastUsageMap[asset.asset_id];
+                  const isBusy = disposingAssetId === asset.asset_id;
 
-                  // Status to Badge Variant mapping
                   let statusVariant = "neutral";
                   if (asset.status === "Active") statusVariant = "success";
+                  else if (asset.status === "Disposal Approved")
+                    statusVariant = "success";
                   else if (
                     asset.status === "Audit Requested" ||
                     asset.status === "Disposal Requested"
@@ -827,7 +975,6 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                       key={asset.asset_id}
                       className="hover:bg-slate-50 transition-colors"
                     >
-                      {/* QR ID — clickable to open modal */}
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         {asset.qr_code_id ? (
                           <button
@@ -841,19 +988,16 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                         )}
                       </td>
 
-                      {/* Asset Name */}
                       <td className="px-6 py-4 text-sm font-bold text-slate-900 max-w-[200px] leading-snug">
                         {asset.asset_name}
                       </td>
 
-                      {/* Category */}
                       <td className="px-6 py-4 text-sm max-w-[220px]">
                         <span className="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-normal leading-snug">
                           {asset.category || "Uncategorized"}
                         </span>
                       </td>
 
-                      {/* Location */}
                       <td className="px-6 py-4 text-sm font-medium text-slate-700">
                         {asset.home_location_id ? (
                           <div className="space-y-1">
@@ -880,14 +1024,18 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                         )}
                       </td>
 
-                      {/* Lifecycle Status */}
-                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                      <td className="px-6 py-4 text-sm">
                         <Badge variant={statusVariant}>
                           {asset.status || "Unknown"}
                         </Badge>
+                        {asset.disposal_remarks &&
+                          asset.status !== "Disposed" && (
+                            <p className="text-xs text-slate-500 mt-1 max-w-[180px] leading-snug">
+                              {asset.disposal_remarks}
+                            </p>
+                          )}
                       </td>
 
-                      {/* Usage Status (from last audit) */}
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         {usage ? (
                           <Badge
@@ -902,105 +1050,100 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                         )}
                       </td>
 
-                      {/* Actions */}
                       {canEdit && (
                         <td className="px-6 py-4 whitespace-nowrap text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {/* Headmaster Disposal Approval Workflow */}
-                            {activeTab === "Disposal Requests" &&
-                            userRole === "headmaster" ? (
-                              <>
-                                <button
-                                  onClick={() =>
-                                    handleApproveDisposal(
-                                      asset.asset_id,
-                                      asset.asset_name,
-                                    )
-                                  }
-                                  className="p-2 rounded-lg text-green-600 hover:bg-green-50 transition-colors"
-                                  title="Approve Disposal"
-                                >
-                                  <CheckCircleIcon className="w-5 h-5" />
-                                </button>
-                                <button
-                                  onClick={() =>
-                                    handleRejectDisposal(
-                                      asset.asset_id,
-                                      asset.asset_name,
-                                    )
-                                  }
-                                  className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-                                  title="Reject Disposal"
-                                >
-                                  <XMarkIcon className="w-5 h-5" />
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                {/* Return evacuated asset back to its home room */}
-                                {asset.home_location_id && (
-                                  <button
-                                    onClick={() => handleReturnToHome(asset)}
-                                    className="p-2 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors"
-                                    title="Return Asset to Home Room"
-                                  >
-                                    <ArrowUturnLeftIcon className="w-5 h-5" />
-                                  </button>
+                          {asset.status === "Disposed" ? (
+                            <button
+                              type="button"
+                              onClick={() => setInfoModalAsset(asset)}
+                              className="p-2 rounded-lg text-sky-600 hover:bg-sky-50 transition-colors inline-flex items-center justify-center"
+                              title="View Disposal Details"
+                            >
+                              <InformationCircleIcon className="w-5 h-5" />
+                            </button>
+                          ) : isHeadmaster &&
+                            asset.status === "Disposal Approved" ? (
+                            <Button
+                              onClick={() =>
+                                openDisposalModal(asset, "finalize")
+                              }
+                              disabled={isBusy}
+                              variant="danger"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs whitespace-nowrap"
+                            >
+                              <ArchiveBoxXMarkIcon className="w-4 h-4 shrink-0" />
+                              <span>Dispose Asset</span>
+                            </Button>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5">
+                              {isHeadmaster &&
+                                asset.status === "Disposal Requested" && (
+                                  <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full whitespace-nowrap">
+                                    Pending Ministry
+                                  </span>
                                 )}
 
-                                {/* Existing Actions: QR, Edit, Request Disposal */}
-                                {asset.qr_code_id ? (
+                              {asset.home_location_id && (
+                                <button
+                                  onClick={() => handleReturnToHome(asset)}
+                                  className="p-2 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors"
+                                  title="Return Asset to Home Room"
+                                >
+                                  <ArrowUturnLeftIcon className="w-5 h-5" />
+                                </button>
+                              )}
+
+                              {asset.qr_code_id ? (
+                                <button
+                                  onClick={() => setQrModalAsset(asset)}
+                                  title="View / Print QR Code"
+                                  className="p-2 rounded-lg text-teal-600 hover:bg-teal-50 transition-colors"
+                                >
+                                  <QrCodeIcon className="w-5 h-5" />
+                                </button>
+                              ) : (
+                                <Button
+                                  onClick={() =>
+                                    handleGenerateQR(asset.asset_id)
+                                  }
+                                  disabled={generatingQrFor === asset.asset_id}
+                                  variant="secondary"
+                                  className="px-3 py-1.5 text-xs h-8 whitespace-nowrap"
+                                >
+                                  {generatingQrFor === asset.asset_id
+                                    ? "..."
+                                    : "Generate QR"}
+                                </Button>
+                              )}
+
+                              <button
+                                onClick={() => setEditingAsset(asset)}
+                                className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
+                                title="Edit"
+                              >
+                                <PencilSquareIcon className="w-5 h-5" />
+                              </button>
+
+                              {isHeadmaster &&
+                                ![
+                                  "Disposal Requested",
+                                  "Disposal Approved",
+                                  "Disposed",
+                                  "Lost",
+                                ].includes(asset.status) && (
                                   <button
-                                    onClick={() => setQrModalAsset(asset)}
-                                    title="View / Print QR Code"
-                                    className="p-2 rounded-lg text-teal-600 hover:bg-teal-50 transition-colors"
-                                  >
-                                    <QrCodeIcon className="w-5 h-5" />
-                                  </button>
-                                ) : (
-                                  <Button
                                     onClick={() =>
-                                      handleGenerateQR(asset.asset_id)
+                                      openDisposalModal(asset, "request")
                                     }
-                                    disabled={
-                                      generatingQrFor === asset.asset_id
-                                    }
-                                    variant="secondary"
-                                    className="px-3 py-1.5 text-xs h-8"
+                                    disabled={isBusy}
+                                    className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                                    title="Request Disposal (Send to Ministry)"
                                   >
-                                    {generatingQrFor === asset.asset_id
-                                      ? "..."
-                                      : "Generate QR"}
-                                  </Button>
+                                    <PaperAirplaneIcon className="w-5 h-5" />
+                                  </button>
                                 )}
-
-                                <button
-                                  onClick={() => setEditingAsset(asset)}
-                                  className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilSquareIcon className="w-5 h-5" />
-                                </button>
-
-                                {asset.status !== "Disposal Requested" &&
-                                  asset.status !== "Disposed" &&
-                                  asset.status !== "Lost" && (
-                                    <button
-                                      onClick={() =>
-                                        handleRequestDisposal(
-                                          asset.asset_id,
-                                          asset.asset_name,
-                                        )
-                                      }
-                                      className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-                                      title="Request Disposal"
-                                    >
-                                      <TrashIcon className="w-5 h-5" />
-                                    </button>
-                                  )}
-                              </>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </td>
                       )}
                     </tr>
@@ -1012,6 +1155,288 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
         </div>
       </Card>
 
+      {/* CUSTOM HEADMASTER DISPOSAL MODAL */}
+      {disposalModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={closeDisposalModal}
+          />
+
+          <div className="relative z-10 w-full max-w-md">
+            <Card className="w-full shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+              <div
+                className={`px-6 py-4 border-b flex items-center justify-between ${
+                  disposalModal.mode === "request"
+                    ? "bg-amber-50/80 border-amber-100"
+                    : "bg-red-50/80 border-red-100"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {disposalModal.mode === "request" ? (
+                    <TrashIcon className="w-5 h-5 text-amber-600" />
+                  ) : (
+                    <ExclamationTriangleIcon className="w-5 h-5 text-red-600" />
+                  )}
+                  <h3 className="text-lg font-bold text-slate-800">
+                    {disposalModal.mode === "request"
+                      ? "Request Asset Disposal"
+                      : "Confirm Final Disposal"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeDisposalModal}
+                  className="p-1 hover:bg-slate-200/70 rounded-full transition-colors"
+                >
+                  <XMarkIcon className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleConfirmDisposalAction}
+                className="p-6 space-y-4"
+              >
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm space-y-1">
+                  <div className="font-bold text-slate-900">
+                    {disposalModal.asset.asset_name}
+                  </div>
+                  <div className="font-mono text-xs text-slate-500">
+                    {disposalModal.asset.qr_code_id ||
+                      disposalModal.asset.asset_id}
+                  </div>
+                </div>
+
+                {disposalModal.mode === "request" ? (
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Justification Comment (Required)
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={disposalRemarks}
+                        onChange={(e) => setDisposalRemarks(e.target.value)}
+                        placeholder="e.g. Rosak teruk akibat banjir dan kos pembaikan melebihi nilai semasa"
+                        className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm text-slate-800 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                        autoFocus
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Evidence Photo (Required)
+                      </label>
+                      <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-4 cursor-pointer bg-slate-50/60 transition-colors">
+                        <PhotoIcon className="w-7 h-7 text-slate-400 mb-1.5" />
+                        <span className="text-xs font-semibold text-slate-700">
+                          {evidenceFile
+                            ? evidenceFile.name
+                            : "Choose photo showing asset condition"}
+                        </span>
+                        <span className="text-[11px] text-slate-400 mt-0.5">
+                          PNG, JPG, or WEBP (auto-compressed before upload)
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          required
+                          onChange={handleEvidenceFileChange}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {evidencePreviewUrl && (
+                        <div className="mt-3 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                          <img
+                            src={evidencePreviewUrl}
+                            alt="Disposal evidence preview"
+                            className="w-full h-40 object-cover"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-2 text-sm text-slate-600">
+                    <p>
+                      This asset has been{" "}
+                      <span className="font-bold text-emerald-700">
+                        approved by the Ministry
+                      </span>
+                      . Confirming below will permanently write off and mark it
+                      as{" "}
+                      <span className="font-bold text-red-700">Disposed</span>.
+                    </p>
+                    {disposalModal.asset.disposal_remarks && (
+                      <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-900">
+                        <span className="font-bold">Ministry Remarks:</span>{" "}
+                        {disposalModal.asset.disposal_remarks}
+                      </div>
+                    )}
+                    {disposalModal.asset.disposal_evidence_url && (
+                      <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                        <img
+                          src={disposalModal.asset.disposal_evidence_url}
+                          alt="Approved disposal evidence"
+                          className="w-full h-36 object-cover"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {disposalError && (
+                  <p className="text-xs font-semibold text-red-600">
+                    {disposalError}
+                  </p>
+                )}
+
+                <div className="flex gap-3 pt-2">
+                  <Button
+                    type="button"
+                    onClick={closeDisposalModal}
+                    variant="secondary"
+                    disabled={Boolean(disposingAssetId)}
+                    className="flex-1 py-2.5"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant={
+                      disposalModal.mode === "request" ? "primary" : "danger"
+                    }
+                    disabled={Boolean(disposingAssetId)}
+                    className="flex-1 py-2.5"
+                  >
+                    {disposingAssetId
+                      ? "Uploading & Saving..."
+                      : disposalModal.mode === "request"
+                        ? "Submit to Ministry"
+                        : "Confirm Disposal"}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {infoModalAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={() => setInfoModalAsset(null)}
+          />
+
+          <div className="relative z-10 w-full max-w-md">
+            <Card className="w-full shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+              <div className="px-6 py-4 border-b border-slate-100 bg-sky-50/70 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <InformationCircleIcon className="w-5 h-5 text-sky-600" />
+                  <h3 className="text-lg font-bold text-slate-800">
+                    Disposal Record Details
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInfoModalAsset(null)}
+                  className="p-1 hover:bg-slate-200/70 rounded-full transition-colors"
+                >
+                  <XMarkIcon className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4 text-sm">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1">
+                  <div className="font-bold text-slate-900">
+                    {infoModalAsset.asset_name}
+                  </div>
+                  <div className="font-mono text-xs text-slate-500">
+                    {infoModalAsset.qr_code_id || infoModalAsset.asset_id}
+                  </div>
+                  <div className="pt-1">
+                    <Badge variant="danger">Disposed</Badge>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Remarks / Justification
+                  </p>
+                  <p className="text-slate-700 bg-slate-50/70 border border-slate-200/80 rounded-xl p-3">
+                    {infoModalAsset.disposal_remarks || "No remarks recorded."}
+                  </p>
+                </div>
+
+                {infoModalAsset.disposal_evidence_url && (
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                      Evidence Photo
+                    </p>
+                    <a
+                      href={infoModalAsset.disposal_evidence_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-100"
+                      title="Open full image in new tab"
+                    >
+                      <img
+                        src={infoModalAsset.disposal_evidence_url}
+                        alt="Disposal evidence"
+                        className="w-full h-44 object-cover"
+                      />
+                    </a>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+                  <div>
+                    <span className="font-semibold text-slate-700">
+                      Requested At:
+                    </span>{" "}
+                    {infoModalAsset.disposal_requested_at
+                      ? new Date(
+                          infoModalAsset.disposal_requested_at,
+                        ).toLocaleString()
+                      : "—"}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-700">
+                      Approved At:
+                    </span>{" "}
+                    {infoModalAsset.disposal_approved_at
+                      ? new Date(
+                          infoModalAsset.disposal_approved_at,
+                        ).toLocaleString()
+                      : "—"}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-700">
+                      Disposed At:
+                    </span>{" "}
+                    {infoModalAsset.disposed_at
+                      ? new Date(infoModalAsset.disposed_at).toLocaleString()
+                      : "—"}
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={() => setInfoModalAsset(null)}
+                  variant="secondary"
+                  className="w-full py-2.5"
+                >
+                  Close
+                </Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
       {editingAsset && (
         <EditAssetModal
           schoolId={schoolId}
@@ -1022,12 +1447,12 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       )}
 
       {showImportModal && (
-     <ImportAssetsModal
-       schoolId={schoolId}
-       onClose={() => setShowImportModal(false)}
-       onImportSuccess={fetchData}
-     />
-   )}
+        <ImportAssetsModal
+          schoolId={schoolId}
+          onClose={() => setShowImportModal(false)}
+          onImportSuccess={fetchData}
+        />
+      )}
 
       {qrModalAsset && (
         <QrModal
