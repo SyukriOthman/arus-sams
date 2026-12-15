@@ -445,11 +445,11 @@ export default function SchoolsTable({
               className="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-700 focus:ring-2 focus:ring-teal-600 focus:border-teal-600 outline-none transition-colors"
             >
               <option value="ALL">All Flood Risk Levels</option>
-              <option value="danger">🚨 Danger Level</option>
-              <option value="warning">⚠️ Warning Level</option>
-              <option value="alert">🔔 Alert Level</option>
-              <option value="normal">🟢 Normal Level</option>
-              <option value="unmapped">⚪ Unmapped / Offline</option>
+              <option value="danger">Danger </option>
+              <option value="warning">Warning</option>
+              <option value="alert">Alert</option>
+              <option value="normal">Normal</option>
+              <option value="unmapped">Unmapped / Offline</option>
             </select>
           </div>
 
@@ -471,305 +471,320 @@ export default function SchoolsTable({
       </div>
 
       {/* GROUPED DATA TABLE BY RISK LEVEL */}
-      <div className="overflow-x-auto">
+      <div>
         {groupedSchools.length === 0 ? (
           <div className="p-10 text-center text-slate-500">
             No schools found matching your search or filter criteria.
           </div>
         ) : (
           groupedSchools.map(([riskKey, schoolList]) => {
-            const config = RISK_GROUP_CONFIG[riskKey] || RISK_GROUP_CONFIG.unmapped;
-            const isAtRiskGroup = ["danger", "warning", "alert"].includes(riskKey);
+            const config =
+              RISK_GROUP_CONFIG[riskKey] || RISK_GROUP_CONFIG.unmapped;
+            const isAtRiskGroup = ["danger", "warning", "alert"].includes(
+              riskKey,
+            );
 
             return (
               <div
                 key={riskKey}
                 className="border-b border-slate-200 last:border-b-0"
               >
-                {/* RISK LEVEL GROUP BANNER (Matches StaffTable Banner Style) */}
+                {/* RISK LEVEL GROUP BANNER */}
                 <div
-                  className={`${config.bannerClass} px-6 py-3 flex items-center justify-between`}
+                  className={`${config.bannerClass} px-6 py-3 flex items-center justify-between gap-4`}
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     {isAtRiskGroup ? (
                       <ExclamationTriangleIcon className="w-5 h-5 text-amber-300 shrink-0" />
                     ) : (
                       <ShieldCheckIcon className="w-5 h-5 text-teal-400 shrink-0" />
                     )}
-                    <span className="font-bold text-sm tracking-wide">
+                    <span className="font-bold text-sm tracking-wide truncate">
                       {config.title}
                     </span>
                   </div>
                   <span
-                    className={`text-xs font-semibold px-2.5 py-1 rounded-full ${config.badgeClass}`}
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${config.badgeClass}`}
                   >
                     {schoolList.length}{" "}
                     {schoolList.length === 1 ? "Facility" : "Facilities"}
                   </span>
                 </div>
 
-                {/* SCHOOLS ROWS FOR THIS RISK LEVEL */}
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 font-bold">
-                      <th className="p-4 pl-6 w-1/4">School Details & Readiness</th>
-                      <th className="p-4 w-1/6">PTJ & Coordinates</th>
-                      <th className="p-4 w-1/3">
-                        Active Telemetry (P1 → P2 → P3 Failover)
-                      </th>
-                      <th className="p-4 w-1/5">Emergency Contact</th>
-                      <th className="p-4 text-right pr-6">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {schoolList.map((school) => {
-                      const {
-                        activeStation,
-                        stations,
-                        isFailover,
-                        effectiveStatus,
-                      } = school.telemetryInfo;
-                      const isSyncingThisSchool =
-                        syncingSchoolId === school.school_id;
-                      const hm = school.headmaster;
+                {/* SCHOOLS TABLE FOR THIS RISK LEVEL */}
+                <div className="overflow-x-auto">
+                  <table className="min-w-full w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 font-bold">
+                        <th className="p-4 pl-6 w-1/4">
+                          School Details & Readiness
+                        </th>
+                        <th className="p-4 w-1/6">PTJ & Coordinates</th>
+                        <th className="p-4 w-1/3">
+                          Active Telemetry (P1 → P2 → P3 Failover)
+                        </th>
+                        <th className="p-4 w-1/5">Emergency Contact</th>
+                        <th className="p-4 text-right pr-6">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {schoolList.map((school) => {
+                        const {
+                          activeStation,
+                          stations,
+                          isFailover,
+                          effectiveStatus,
+                        } = school.telemetryInfo;
+                        const isSyncingThisSchool =
+                          syncingSchoolId === school.school_id;
+                        const hm = school.headmaster;
 
-                      // Use Headmaster phone first, or fallback to school.contact_no
-                      const primaryPhone = hm?.phone_no || school.contact_no;
-                      const contactPersonName = hm?.full_name || "School Office";
-                      const waUrl = getWhatsAppUrl(
-                        primaryPhone,
-                        contactPersonName,
-                        school.school_name,
-                        effectiveStatus
-                      );
+                        const primaryPhone =
+                          hm?.phone_no || school.contact_no;
+                        const contactPersonName =
+                          hm?.full_name || "School Office";
+                        const waUrl = getWhatsAppUrl(
+                          primaryPhone,
+                          contactPersonName,
+                          school.school_name,
+                          effectiveStatus,
+                        );
 
-                      return (
-                        <tr
-                          key={school.school_id}
-                          className="hover:bg-slate-50 transition-colors group"
-                        >
-                          {/* 1. School Name + Assets & Staff Count */}
-                          <td className="p-4 pl-6 align-top">
-                            <p className="font-bold text-slate-800">
-                              {school.school_name}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 mt-2">
-                              <span
-                                className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded border ${
-                                  isAtRiskGroup && school.assetCount > 0
-                                    ? "bg-red-50 text-red-700 border-red-200"
-                                    : "bg-slate-100 text-slate-700 border-slate-200"
-                                }`}
-                              >
-                                <CubeIcon className="w-3.5 h-3.5" />
-                                {school.assetCount}{" "}
-                                {isAtRiskGroup ? "Assets at Risk" : "Assets"}
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                                <UserGroupIcon className="w-3.5 h-3.5" />
-                                {school.staffCount} Staff
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* 2. PTJ Code Badge & Clickable Coordinates */}
-                          <td className="p-4 align-top space-y-2">
-                            <div>
-                              <Badge variant="neutral" icon={HashtagIcon}>
-                                {school.ptj_code || "N/A"}
-                              </Badge>
-                            </div>
-                            {school.latitude && school.longitude ? (
-                              <a
-                                href={`https://www.google.com/maps?q=${school.latitude},${school.longitude}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="Open in Google Maps"
-                                className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-teal-600 font-mono transition-colors"
-                              >
-                                <MapPinIcon className="w-4 h-4 text-teal-600 shrink-0" />
-                                {school.latitude}, {school.longitude}
-                              </a>
-                            ) : (
-                              <div className="flex items-center gap-1 text-xs text-slate-400 font-mono">
-                                <MapPinIcon className="w-4 h-4 text-slate-300" />
-                                No coordinates
+                        return (
+                          <tr
+                            key={school.school_id}
+                            className="hover:bg-slate-50 transition-colors group"
+                          >
+                            {/* 1. School Name + Assets & Staff Count */}
+                            <td className="p-4 pl-6 align-top">
+                              <p className="font-bold text-slate-800">
+                                {school.school_name}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 mt-2">
+                                <span
+                                  className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded border ${
+                                    isAtRiskGroup && school.assetCount > 0
+                                      ? "bg-red-50 text-red-700 border-red-200"
+                                      : "bg-slate-100 text-slate-700 border-slate-200"
+                                  }`}
+                                >
+                                  <CubeIcon className="w-3.5 h-3.5" />
+                                  {school.assetCount}{" "}
+                                  {isAtRiskGroup ? "Assets at Risk" : "Assets"}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                  <UserGroupIcon className="w-3.5 h-3.5" />
+                                  {school.staffCount} Staff
+                                </span>
                               </div>
-                            )}
-                          </td>
+                            </td>
 
-                          {/* 3. Active Telemetry & P1 -> P2 -> P3 Failover Status */}
-                          <td className="p-4 align-top">
-                            {activeStation ? (
-                              <div className="space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={`text-xs font-bold px-2.5 py-0.5 rounded-full border uppercase ${config.pillClass}`}
-                                  >
-                                    {config.label} • {activeStation.waterLevel}m
-                                  </span>
+                            {/* 2. PTJ Code Badge & Clickable Coordinates */}
+                            <td className="p-4 align-top space-y-2">
+                              <div>
+                                <Badge variant="neutral" icon={HashtagIcon}>
+                                  {school.ptj_code || "N/A"}
+                                </Badge>
+                              </div>
+                              {school.latitude && school.longitude ? (
+                                <a
+                                  href={`https://www.google.com/maps?q=${school.latitude},${school.longitude}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Open in Google Maps"
+                                  className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-teal-600 font-mono transition-colors"
+                                >
+                                  <MapPinIcon className="w-4 h-4 text-teal-600 shrink-0" />
+                                  {school.latitude}, {school.longitude}
+                                </a>
+                              ) : (
+                                <div className="flex items-center gap-1 text-xs text-slate-400 font-mono">
+                                  <MapPinIcon className="w-4 h-4 text-slate-300" />
+                                  No coordinates
+                                </div>
+                              )}
+                            </td>
 
-                                  {isFailover ? (
-                                    <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-md">
-                                      ⚡ Failover Active (Using P{activeStation.priority})
+                            {/* 3. Active Telemetry & P1 -> P2 -> P3 Failover Status */}
+                            <td className="p-4 align-top">
+                              {activeStation ? (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`text-xs font-bold px-2.5 py-0.5 rounded-full border uppercase ${config.pillClass}`}
+                                    >
+                                      {config.label} • {activeStation.waterLevel}m
                                     </span>
-                                  ) : (
-                                    <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
-                                      Primary (P1)
+
+                                    {isFailover ? (
+                                      <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-md">
+                                        ⚡ Failover Active (Using P
+                                        {activeStation.priority})
+                                      </span>
+                                    ) : (
+                                      <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
+                                        Primary (P1)
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <p className="text-sm font-semibold text-slate-800">
+                                    {activeStation.stationName}{" "}
+                                    <span className="text-xs font-normal text-slate-500">
+                                      (Danger: {activeStation.dangerLevel}m)
                                     </span>
+                                  </p>
+
+                                  {/* Mini P1 / P2 / P3 Failover Chain Pills */}
+                                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                    {stations.map((st) => {
+                                      const isCurrent =
+                                        st.stationId === activeStation.stationId;
+                                      const hasData = st.waterLevel !== null;
+
+                                      return (
+                                        <span
+                                          key={st.priority}
+                                          title={`${st.stationName}: ${
+                                            hasData
+                                              ? `${st.waterLevel}m (${st.status.toUpperCase()})`
+                                              : "Offline / No Data"
+                                          }`}
+                                          className={`text-[11px] px-2 py-0.5 rounded border ${
+                                            isCurrent
+                                              ? "bg-slate-800 text-white border-slate-800 font-bold"
+                                              : hasData
+                                                ? "bg-white text-slate-600 border-slate-200"
+                                                : "bg-red-50 text-red-600 border-red-200 line-through"
+                                          }`}
+                                        >
+                                          P{st.priority}: {st.stationName} (
+                                          {hasData
+                                            ? `${st.waterLevel}m`
+                                            : "Down"}
+                                          )
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {activeStation.recordedAt && (
+                                    <p className="text-[11px] text-slate-400">
+                                      Updated:{" "}
+                                      {new Date(
+                                        activeStation.recordedAt,
+                                      ).toLocaleString([], {
+                                        month: "short",
+                                        day: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}
+                                    </p>
                                   )}
                                 </div>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">
+                                  No stations mapped or all sensors offline
+                                </span>
+                              )}
+                            </td>
 
-                                <p className="text-sm font-semibold text-slate-800">
-                                  {activeStation.stationName}{" "}
-                                  <span className="text-xs font-normal text-slate-500">
-                                    (Danger: {activeStation.dangerLevel}m)
-                                  </span>
-                                </p>
-
-                                {/* Mini P1 / P2 / P3 Failover Chain Pills */}
-                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                  {stations.map((st) => {
-                                    const isCurrent =
-                                      st.stationId === activeStation.stationId;
-                                    const hasData = st.waterLevel !== null;
-
-                                    return (
-                                      <span
-                                        key={st.priority}
-                                        title={`${st.stationName}: ${
-                                          hasData
-                                            ? `${st.waterLevel}m (${st.status.toUpperCase()})`
-                                            : "Offline / No Data"
-                                        }`}
-                                        className={`text-[11px] px-2 py-0.5 rounded border ${
-                                          isCurrent
-                                            ? "bg-slate-800 text-white border-slate-800 font-bold"
-                                            : hasData
-                                            ? "bg-white text-slate-600 border-slate-200"
-                                            : "bg-red-50 text-red-600 border-red-200 line-through"
-                                        }`}
-                                      >
-                                        P{st.priority}: {st.stationName} (
-                                        {hasData ? `${st.waterLevel}m` : "Down"})
-                                      </span>
-                                    );
-                                  })}
-                                </div>
-
-                                {activeStation.recordedAt && (
-                                  <p className="text-[11px] text-slate-400">
-                                    Updated:{" "}
-                                    {new Date(
-                                      activeStation.recordedAt
-                                    ).toLocaleString([], {
-                                      month: "short",
-                                      day: "numeric",
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                    })}
+                            {/* 4. Emergency Contact */}
+                            <td className="p-4 align-top">
+                              <div className="space-y-1.5">
+                                {hm ? (
+                                  <p className="text-sm font-bold text-slate-800">
+                                    {hm.full_name}{" "}
+                                    <span className="text-xs font-normal text-teal-600">
+                                      (HM)
+                                    </span>
+                                  </p>
+                                ) : (
+                                  <p className="text-xs font-semibold text-amber-700">
+                                    No Headmaster Assigned !
                                   </p>
                                 )}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-slate-400 italic">
-                                No stations mapped or all sensors offline
-                              </span>
-                            )}
-                          </td>
 
-                          {/* 4. Emergency Contact (Headmaster + School Contact No + 1-Click Buttons) */}
-                          <td className="p-4 align-top">
-                            <div className="space-y-1.5">
-                              {hm ? (
-                                <p className="text-sm font-bold text-slate-800">
-                                  {hm.full_name}{" "}
-                                  <span className="text-xs font-normal text-teal-600">
-                                    (HM)
-                                  </span>
+                                <p className="text-xs text-slate-600 font-medium">
+                                  Office: {school.contact_no || "N/A"}
                                 </p>
-                              ) : (
-                                <p className="text-xs font-semibold text-amber-700">
-                                  ⚠️ No Headmaster Assigned
-                                </p>
-                              )}
 
-                              <p className="text-xs text-slate-600 font-medium">
-                                Office: {school.contact_no || "N/A"}
-                              </p>
-
-                              {primaryPhone && (
-                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                  {waUrl && (
+                                {primaryPhone && (
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                    {waUrl && (
+                                      <a
+                                        href={waUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={`WhatsApp ${contactPersonName} (${primaryPhone})`}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                                      >
+                                        <ChatBubbleLeftRightIcon className="w-3.5 h-3.5" />
+                                        WhatsApp
+                                      </a>
+                                    )}
                                     <a
-                                      href={waUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      title={`WhatsApp ${contactPersonName} (${primaryPhone})`}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                                      href={`tel:${primaryPhone}`}
+                                      title={`Call ${primaryPhone}`}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
                                     >
-                                      <ChatBubbleLeftRightIcon className="w-3.5 h-3.5" />
-                                      WhatsApp
+                                      <PhoneIcon className="w-3.5 h-3.5" />
+                                      Call
                                     </a>
-                                  )}
-                                  <a
-                                    href={`tel:${primaryPhone}`}
-                                    title={`Call ${primaryPhone}`}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
-                                  >
-                                    <PhoneIcon className="w-3.5 h-3.5" />
-                                    Call
-                                  </a>
-                                </div>
-                              )}
-                            </div>
-                          </td>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
 
-                          {/* 5. Actions: Force Sync + Edit + Delete */}
-                          <td className="p-4 pr-6 text-right align-top">
-                            <div className="flex justify-end items-center gap-1">
-                              <button
-                                onClick={() =>
-                                  handleForceSyncSchool(
-                                    school.school_id,
-                                    school.school_name
-                                  )
-                                }
-                                disabled={isSyncingThisSchool}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors disabled:opacity-50 mr-1"
-                                title="Force Sync this school's iHYDRO stations"
-                              >
-                                <ArrowPathIcon
-                                  className={`w-4 h-4 ${
-                                    isSyncingThisSchool ? "animate-spin" : ""
-                                  }`}
-                                />
-                                {isSyncingThisSchool ? "Syncing..." : "Sync"}
-                              </button>
+                            {/* 5. Actions: Force Sync + Edit + Delete */}
+                            <td className="p-4 pr-6 text-right align-top">
+                              <div className="flex justify-end items-center gap-1">
+                                <button
+                                  onClick={() =>
+                                    handleForceSyncSchool(
+                                      school.school_id,
+                                      school.school_name,
+                                    )
+                                  }
+                                  disabled={isSyncingThisSchool}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors disabled:opacity-50 mr-1"
+                                  title="Force Sync this school's iHYDRO stations"
+                                >
+                                  <ArrowPathIcon
+                                    className={`w-4 h-4 ${
+                                      isSyncingThisSchool ? "animate-spin" : ""
+                                    }`}
+                                  />
+                                  {isSyncingThisSchool ? "Syncing..." : "Sync"}
+                                </button>
 
-                              <button
-                                onClick={() => onEdit(school)}
-                                className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                                title="Edit School"
-                              >
-                                <PencilSquareIcon className="w-5 h-5" />
-                              </button>
-                              <button
-                                onClick={() =>
-                                  onDelete(school.school_id, school.school_name)
-                                }
-                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Delete School"
-                              >
-                                <TrashIcon className="w-5 h-5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                                <button
+                                  onClick={() => onEdit(school)}
+                                  className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                                  title="Edit School"
+                                >
+                                  <PencilSquareIcon className="w-5 h-5" />
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    onDelete(
+                                      school.school_id,
+                                      school.school_name,
+                                    )
+                                  }
+                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                  title="Delete School"
+                                >
+                                  <TrashIcon className="w-5 h-5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             );
           })
