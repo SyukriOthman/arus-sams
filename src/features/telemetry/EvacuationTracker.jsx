@@ -3,7 +3,9 @@ import { supabase } from "../../supabaseClient";
 import Card from "../../components/ui/Card";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
+import { exportEvacuationPdf } from "../../utils/exportEvacuationPdf";
 import {
+  ArrowDownTrayIcon,
   ArrowPathIcon,
   ArrowRightIcon,
   CheckCircleIcon,
@@ -305,6 +307,34 @@ export default function EvacuationTracker({
     });
   }, [orders, selectedRoom, hideEvacuated]);
 
+  const handleDownloadPdf = useCallback(() => {
+    const mappedTasks = orders.map((o) => {
+      const origin = getLocationHierarchy(o.from_location, locationMap);
+      const dest = o.target_location
+        ? getLocationHierarchy(o.target_location, locationMap)
+        : { roomName: "Designated Safe Zone", parentPath: null };
+
+      return {
+        rank: o.priority_rank,
+        mcda_score: o.mcda_score,
+        asset_name: o.assets?.asset_name,
+        asset_id: o.asset_id,
+        from_location: origin.parentPath
+          ? `${origin.parentPath} › ${origin.roomName}`
+          : origin.roomName,
+        to_location: dest.parentPath
+          ? `${dest.parentPath} › ${dest.roomName}`
+          : dest.roomName,
+        status: o.status,
+      };
+    });
+
+    exportEvacuationPdf({
+      schoolName: "SK Rantau Panjang",
+      allTasks: mappedTasks,
+    });
+  }, [orders, locationMap]);
+
   if (loading && orders.length === 0) {
     return (
       <div className="mt-8 p-6 text-center text-slate-500 animate-pulse font-medium">
@@ -377,6 +407,16 @@ export default function EvacuationTracker({
               className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
             />
             {loading ? "Syncing..." : "Sync Now"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handleDownloadPdf}
+            disabled={orders.length === 0}
+          >
+            <ArrowDownTrayIcon className="w-4 h-4" />
+            Download PDF
           </Button>
         </div>
       </div>
