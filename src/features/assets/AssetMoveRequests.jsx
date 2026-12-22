@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Html5Qrcode, Html5QrcodeScannerState } from "html5-qrcode";
+import LocationSelect from "../../components/LocationSelect";
 import { supabase } from "../../supabaseClient";
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
@@ -238,21 +239,18 @@ function StagedMoveBatchPanel({
               </p>
             </div>
 
-            <div className="w-full lg:w-60 shrink-0">
-              <select
+            <div className="w-full lg:w-64 shrink-0">
+              <LocationSelect
                 value={item.toLocationId}
-                onChange={(e) => onChangeItem(idx, "toLocationId", e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-700 bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-              >
-                <option value="">Target room...</option>
-                {locations
-                  .filter((l) => l.location_id !== item.asset.location_id)
-                  .map((l) => (
-                    <option key={l.location_id} value={l.location_id}>
-                      {locationPaths[l.location_id] || l.location_name}
-                    </option>
-                  ))}
-              </select>
+                onChange={(e) =>
+                  onChangeItem(idx, "toLocationId", e.target.value)
+                }
+                locations={locations}
+                locationPaths={locationPaths}
+                excludeLocationId={item.asset.location_id}
+                placeholder="Target room..."
+                disableContainers={true}
+              />
             </div>
 
             <div className="w-full lg:w-56 shrink-0">
@@ -405,17 +403,20 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
     return requests.filter((r) => r.status === statusFilter);
   }, [requests, statusFilter]);
 
-  const addToBatch = useCallback((setter, asset, noticePrefix) => {
-    setter((prev) => {
-      if (prev.some((item) => item.asset.asset_id === asset.asset_id)) {
-        return prev;
+  const addToBatch = useCallback(
+    (setter, asset, noticePrefix) => {
+      setter((prev) => {
+        if (prev.some((item) => item.asset.asset_id === asset.asset_id)) {
+          return prev;
+        }
+        return [...prev, { asset, toLocationId: "", reason: "" }];
+      });
+      if (noticePrefix) {
+        showToast(`${noticePrefix} ${asset.asset_name} to batch.`);
       }
-      return [...prev, { asset, toLocationId: "", reason: "" }];
-    });
-    if (noticePrefix) {
-      showToast(`${noticePrefix} ${asset.asset_name} to batch.`);
-    }
-  }, [showToast]);
+    },
+    [showToast],
+  );
 
   const handleCodeLookup = useCallback(
     (rawCode) => {
@@ -627,18 +628,15 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
                     <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
                       Original Location
                     </label>
-                    <select
+                    <LocationSelect
                       value={originLocationId}
                       onChange={(e) => setOriginLocationId(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-                    >
-                      <option value="">Select original room...</option>
-                      {locations.map((l) => (
-                        <option key={l.location_id} value={l.location_id}>
-                          {locationPaths[l.location_id] || l.location_name}
-                        </option>
-                      ))}
-                    </select>
+                      locations={locations}
+                      locationPaths={locationPaths}
+                      placeholder="Select original room..."
+                      disableContainers={false}
+                      className="py-2 text-sm rounded-lg"
+                    />
                   </div>
 
                   <div>
