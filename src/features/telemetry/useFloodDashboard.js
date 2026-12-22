@@ -145,9 +145,6 @@ export function useFloodDashboard(schoolId) {
     try {
       const { data, error } = await supabase.rpc("generate_evacuation_plan", {
         p_school_id: schoolId,
-        p_w_elevation: 0.5,
-        p_w_criticality: 0.3,
-        p_w_price: 0.2,
       });
       if (error) throw error;
 

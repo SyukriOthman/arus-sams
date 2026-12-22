@@ -13,6 +13,7 @@ import {
   ArrowRightOnRectangleIcon,
   XMarkIcon,
   ExclamationTriangleIcon,
+  ArrowsRightLeftIcon,
 } from "@heroicons/react/24/outline";
 
 const NAV_ITEMS = [
@@ -34,6 +35,17 @@ const NAV_ITEMS = [
     label: "Master Asset List",
     icon: ArchiveBoxIcon,
     allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+  },
+  {
+    id: "asset-move-requests",
+    label: "Request Asset Move",
+    icon: ArrowsRightLeftIcon,
+    allowedRoles: [
+      "headmaster",
+      "asset_teacher",
+      "standard_teacher",
+      "superadmin",
+    ],
   },
   {
     id: "asset-registration",

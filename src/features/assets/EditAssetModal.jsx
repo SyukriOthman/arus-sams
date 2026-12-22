@@ -29,10 +29,15 @@ export default function EditAssetModal({
   const [locations, setLocations] = useState([]);
   const [assetName, setAssetName] = useState(asset.asset_name || "");
   const [category, setCategory] = useState(asset.category || "Electronics");
-  const [locationId, setLocationId] = useState(asset.location_id || "");
+  const [locationId, setLocationId] = useState(
+    asset.location_id !== null && asset.location_id !== undefined
+      ? String(asset.location_id)
+      : ""
+  );
+  const [moveReason, setMoveReason] = useState("");
 
   const isStatusLockedByWorkflow = WORKFLOW_LOCKED_STATUSES.includes(
-    asset.status,
+    asset.status
   );
   const initialStatus = ALLOWED_MANUAL_STATUSES.includes(asset.status)
     ? asset.status
@@ -40,6 +45,11 @@ export default function EditAssetModal({
 
   const [status, setStatus] = useState(initialStatus);
   const [loading, setLoading] = useState(false);
+
+  const parsedSelectedLocationId = locationId ? parseInt(locationId, 10) : null;
+  const isLocationChanging =
+    parsedSelectedLocationId !== null &&
+    parsedSelectedLocationId !== asset.location_id;
 
   useEffect(() => {
     const fetchLocations = async () => {
@@ -57,32 +67,68 @@ export default function EditAssetModal({
     e.preventDefault();
     setLoading(true);
 
-    const payload = {
-      asset_name: assetName,
-      category: category,
-      location_id: locationId ? parseInt(locationId, 10) : null,
-    };
+    try {
+      // 1. Update non-location metadata on assets (never location_id directly)
+      const assetPayload = {
+        asset_name: assetName,
+        category,
+      };
 
-    // Only include status when not locked in a disposal workflow state,
-    // and ensure it stays within allowed non-disposal lifecycle values.
-    if (
-      !isStatusLockedByWorkflow &&
-      ALLOWED_MANUAL_STATUSES.includes(status)
-    ) {
-      payload.status = status;
-    }
+      if (
+        !isStatusLockedByWorkflow &&
+        ALLOWED_MANUAL_STATUSES.includes(status)
+      ) {
+        assetPayload.status = status;
+      }
 
-    const { error } = await supabase
-      .from("assets")
-      .update(payload)
-      .eq("asset_id", asset.asset_id);
+      const { error: assetError } = await supabase
+        .from("assets")
+        .update(assetPayload)
+        .eq("asset_id", asset.asset_id);
 
-    if (error) {
-      alert("Error updating asset: " + error.message);
-      setLoading(false);
-    } else {
+      if (assetError) {
+        throw new Error("Error updating asset: " + assetError.message);
+      }
+
+      // 2. If room changed, submit a pending move request for Headmaster approval
+      if (isLocationChanging) {
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+          throw new Error("You must be signed in to request a room move.");
+        }
+
+        const { error: reqError } = await supabase
+          .from("asset_move_requests")
+          .insert({
+            school_id: schoolId,
+            asset_id: asset.asset_id,
+            from_location_id: asset.location_id ?? null,
+            to_location_id: parsedSelectedLocationId,
+            reason: moveReason.trim() || null,
+            status: "pending",
+            requested_by: user.id,
+          });
+
+        if (reqError) {
+          throw new Error(
+            "Details saved, but move request failed: " + reqError.message
+          );
+        }
+
+        alert(
+          "Asset details saved. Room relocation request submitted for Headmaster approval."
+        );
+      }
+
       refreshData();
       onClose();
+    } catch (err) {
+      alert(err.message);
+      setLoading(false);
     }
   };
 
@@ -135,21 +181,41 @@ export default function EditAssetModal({
               <option value="Other">Other</option>
             </Select>
 
-            <Select
-              label="Location / Room"
-              value={locationId}
-              onChange={(e) => setLocationId(e.target.value)}
-              required
-            >
-              <option value="" disabled>
-                Select a Location
-              </option>
-              {locations.map((loc) => (
-                <option key={loc.location_id} value={loc.location_id}>
-                  {loc.location_name}
+            <div>
+              <Select
+                label="Location / Room"
+                value={locationId}
+                onChange={(e) => setLocationId(e.target.value)}
+                required
+              >
+                <option value="" disabled>
+                  Select a Location
                 </option>
-              ))}
-            </Select>
+                {locations.map((loc) => (
+                  <option key={loc.location_id} value={loc.location_id}>
+                    {loc.location_name}
+                  </option>
+                ))}
+              </Select>
+              {isLocationChanging && (
+                <p className="text-xs text-amber-700 mt-1.5">
+                  Changing the room creates a{" "}
+                  <span className="font-semibold">pending move request</span>.
+                  The asset stays in its current room until Headmaster approval
+                  and execution.
+                </p>
+              )}
+            </div>
+
+            {isLocationChanging && (
+              <Input
+                label="Reason for Room Move"
+                required
+                value={moveReason}
+                onChange={(e) => setMoveReason(e.target.value)}
+                placeholder="e.g., Classroom reallocation, lab setup"
+              />
+            )}
 
             <div>
               <Select
@@ -189,7 +255,11 @@ export default function EditAssetModal({
                 variant="primary"
                 className="flex-1 py-2.5"
               >
-                {loading ? "Saving..." : "Save Changes"}
+                {loading
+                  ? "Saving..."
+                  : isLocationChanging
+                  ? "Save & Request Move"
+                  : "Save Changes"}
               </Button>
             </div>
           </form>

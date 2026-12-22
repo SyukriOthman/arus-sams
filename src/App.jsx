@@ -8,7 +8,6 @@ import { useArusAuth } from "./hooks/useArusAuth";
 import Sidebar from "./components/Sidebar";
 import TopMobileBar from "./components/TopMobileBar";
 
-
 // --- 3. FEATURE MODULES ---
 // Auth Identity
 import Auth from "./features/auth/Auth";
@@ -29,12 +28,12 @@ import EvacuationTracker from "./features/telemetry/EvacuationTracker";
 // --- 4. LEGACY COMPONENTS & PAGES ---
 // Asset Management
 import AssetMasterList from "./features/assets/AssetMasterList";
+import AssetMoveRequests from "./features/assets/AssetMoveRequests";
 import AssetRegistration from "./pages/AssetRegistration";
 import MobileAudit from "./pages/MobileAudit";
 
 // Utilities
 import LocationManager from "./pages/LocationManager";
-
 
 function isRecoveryUrl() {
   if (typeof window === "undefined") return false;
@@ -108,8 +107,6 @@ function App() {
   // --- MAIN UI RENDER (AUTHENTICATED) ---
   return (
     <div className="flex h-screen bg-slate-50 font-sans relative overflow-hidden">
-      
-
       <Sidebar
         session={session}
         userRole={userRole}
@@ -156,6 +153,9 @@ function App() {
               navigate={navigate}
             />
           )}
+          {currentTab === "asset-move-requests" && (
+            <AssetMoveRequests schoolId={userSchoolId} userRole={userRole} />
+          )}
           {currentTab === "locations" && (
             <LocationManager user={session} schoolId={userSchoolId} />
           )}
@@ -168,7 +168,6 @@ function App() {
             />
           )}
           {currentTab === "mobile-audit" && <MobileAudit user={session} />}
-          
         </div>
       </div>
     </div>
