@@ -135,7 +135,7 @@ def run_telemetry_pipeline(target_school_id=None, target_station_ids=None):
         response = supabase.table("school_station").select("station_id").execute()
         active_station_ids = list({row['station_id'] for row in response.data})
 
-    print(f"🌊 Starting Arus-SAMS Telemetry Pipeline {mode_text}...")
+    print(f"[PIPE] Starting Arus-SAMS Telemetry Pipeline {mode_text}...")
 
     if not active_station_ids:
         print("[ERR] No stations mapped for this request. Exiting.")

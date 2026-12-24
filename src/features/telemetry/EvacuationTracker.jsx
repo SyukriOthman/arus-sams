@@ -969,7 +969,7 @@ export default function EvacuationTracker({
                   MCDA Score
                 </th>
                 <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                  Evacuation Route (From -> To)
+                  Evacuation Route (From - To)
                 </th>
                 <th className="p-4 text-xs font-bold text-slate-500 uppercase">
                   Status & Handler
@@ -1076,7 +1076,7 @@ export default function EvacuationTracker({
                         </div>
                       </td>
 
-                      {/* Col 4: From -> To Spatial Route */}
+                      {/* Col 4: From - To Spatial Route */}
                       <td className="p-4 align-top">
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                           {/* Origin Room */}
