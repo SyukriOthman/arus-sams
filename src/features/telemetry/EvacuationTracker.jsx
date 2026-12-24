@@ -15,9 +15,76 @@ import {
   HandRaisedIcon,
   MapPinIcon,
   ShieldCheckIcon,
+  WifiIcon,
 } from "@heroicons/react/24/outline";
 
 const COMMAND_ROLES = ["headmaster", "asset_teacher", "superadmin"];
+
+function getCacheKey(schoolId) {
+  return `arus_sams_evacuation_cache_${schoolId}`;
+}
+
+function getOutboxKey(schoolId) {
+  return `arus_sams_evacuation_outbox_${schoolId}`;
+}
+
+function readSnapshot(schoolId) {
+  if (!schoolId || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(getCacheKey(schoolId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.orders)) return null;
+    return {
+      orders: parsed.orders,
+      locationMap: parsed.locationMap || {},
+      cachedAt: parsed.cachedAt || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSnapshot(schoolId, orders, locationMap) {
+  if (!schoolId || typeof window === "undefined") return;
+  try {
+    const cachedAt = new Date().toISOString();
+    window.localStorage.setItem(
+      getCacheKey(schoolId),
+      JSON.stringify({ orders, locationMap, cachedAt }),
+    );
+    return cachedAt;
+  } catch {
+    return null;
+  }
+}
+
+function readOutbox(schoolId) {
+  if (!schoolId || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(getOutboxKey(schoolId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOutbox(schoolId, queue) {
+  if (!schoolId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(getOutboxKey(schoolId), JSON.stringify(queue));
+  } catch {
+    // Ignore storage quota errors during offline fallback
+  }
+}
+
+function formatSyncTime(isoString) {
+  if (!isoString) return "Unknown time";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "Unknown time";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 // Helper to resolve "Block A › Ground Floor" parent hierarchy from a location map
 function getLocationHierarchy(locationObj, locationMap) {
@@ -142,6 +209,16 @@ export default function EvacuationTracker({
   const [updatingId, setUpdatingId] = useState(null);
   const [actionError, setActionError] = useState(null);
 
+  // Offline & Snapshot state
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+  const [isUsingCache, setIsUsingCache] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [pendingQueueCount, setPendingQueueCount] = useState(
+    () => readOutbox(schoolId).length,
+  );
+
   // Filter & Admin Controls
   const [selectedRoom, setSelectedRoom] = useState("ALL");
   const [hideEvacuated, setHideEvacuated] = useState(false);
@@ -151,50 +228,167 @@ export default function EvacuationTracker({
   const canCommandEvacuation = COMMAND_ROLES.includes(userRole.toLowerCase());
   const staffDisplayName = currentUserName?.trim() || "Staff Member";
 
+  // Replay any offline-queued status updates when connection returns
+  const flushOutbox = useCallback(async () => {
+    if (!schoolId || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      return;
+    }
+
+    const queue = readOutbox(schoolId);
+    setPendingQueueCount(queue.length);
+    if (queue.length === 0) return;
+
+    const remaining = [];
+    for (const item of queue) {
+      try {
+        const { error } = await supabase
+          .from("evacuation_orders")
+          .update({
+            status: item.nextStatus,
+            handled_by_name: item.assignedName,
+            updated_at: item.updatedAt,
+          })
+          .eq("order_id", item.orderId);
+
+        if (error) {
+          remaining.push(item);
+        }
+      } catch {
+        remaining.push(item);
+      }
+    }
+
+    writeOutbox(schoolId, remaining);
+    setPendingQueueCount(remaining.length);
+  }, [schoolId]);
+
   const fetchOrders = useCallback(async () => {
     if (!schoolId) return;
     setLoading(true);
     setActionError(null);
 
+    const cached = readSnapshot(schoolId);
+    if (cached && orders.length === 0) {
+      setOrders(cached.orders);
+      setLocationMap(cached.locationMap);
+      setLastSyncedAt(cached.cachedAt);
+    }
+
     try {
+      await flushOutbox();
       const { orders: waveOrders, locationMap: locLookup } =
         await loadEvacuationOrdersData(schoolId);
       setLocationMap(locLookup);
       setOrders(waveOrders);
+      const savedAt = writeSnapshot(schoolId, waveOrders, locLookup);
+      setLastSyncedAt(savedAt || new Date().toISOString());
+      setIsUsingCache(false);
     } catch (error) {
       console.error("Error fetching evacuation orders:", error.message);
-      setActionError("Failed to load live evacuation orders. Please refresh.");
+      if (cached) {
+        setOrders(cached.orders);
+        setLocationMap(cached.locationMap);
+        setLastSyncedAt(cached.cachedAt);
+        setIsUsingCache(true);
+        setActionError(
+          "Offline or unreachable — showing the last cached evacuation wave.",
+        );
+      } else {
+        setActionError(
+          "Failed to load live evacuation orders. Please refresh.",
+        );
+      }
     } finally {
       setLoading(false);
     }
-  }, [schoolId]);
+  }, [schoolId, orders.length, flushOutbox]);
 
-  // Initial load + Supabase Realtime subscription for live multi-teacher sync
+  // Browser online/offline listeners
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      flushOutbox().then(() => fetchOrders());
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setIsUsingCache(true);
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [flushOutbox, fetchOrders]);
+
+  // Initial load (with instant cache hydration) + Supabase Realtime subscription
   useEffect(() => {
     if (!schoolId) return;
     let ignore = false;
 
-    const syncFromServer = () => {
-      loadEvacuationOrdersData(schoolId)
-        .then(({ orders: waveOrders, locationMap: locLookup }) => {
-          if (ignore) return;
-          setLocationMap(locLookup);
-          setOrders(waveOrders);
-          setActionError(null);
-        })
-        .catch((error) => {
-          if (ignore) return;
-          console.error("Error fetching evacuation orders:", error.message);
+    const syncFromServer = async () => {
+      const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
+      const cached = readSnapshot(schoolId);
+      const queuedCount = readOutbox(schoolId).length;
+
+      if (!ignore) {
+        setPendingQueueCount(queuedCount);
+        if (cached) {
+          setOrders((prev) => (prev.length > 0 ? prev : cached.orders));
+          setLocationMap((prev) =>
+            Object.keys(prev).length > 0 ? prev : cached.locationMap,
+          );
+          setLastSyncedAt((prev) => prev || cached.cachedAt);
+        }
+        if (offlineNow) {
+          setIsOnline(false);
+          setIsUsingCache(true);
+          setLoading(false);
+          return;
+        }
+      }
+
+      try {
+        await flushOutbox();
+        const { orders: waveOrders, locationMap: locLookup } =
+          await loadEvacuationOrdersData(schoolId);
+        if (ignore) return;
+        setLocationMap(locLookup);
+        setOrders(waveOrders);
+        const savedAt = writeSnapshot(schoolId, waveOrders, locLookup);
+        setLastSyncedAt(savedAt || new Date().toISOString());
+        setIsUsingCache(false);
+        setIsOnline(true);
+        setActionError(null);
+      } catch (error) {
+        if (ignore) return;
+        console.error("Error fetching evacuation orders:", error.message);
+        const fallback = readSnapshot(schoolId);
+        if (fallback) {
+          setOrders(fallback.orders);
+          setLocationMap(fallback.locationMap);
+          setLastSyncedAt(fallback.cachedAt);
+          setIsUsingCache(true);
+          setActionError(
+            "Offline or unreachable — showing the last cached evacuation wave.",
+          );
+        } else {
           setActionError(
             "Failed to load live evacuation orders. Please refresh.",
           );
-        })
-        .finally(() => {
-          if (!ignore) setLoading(false);
-        });
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
     };
 
-    syncFromServer();
+    const initialTimer = window.setTimeout(() => {
+      syncFromServer();
+    }, 0);
 
     window.addEventListener("evacuation_generated", syncFromServer);
 
@@ -216,17 +410,45 @@ export default function EvacuationTracker({
 
     return () => {
       ignore = true;
+      window.clearTimeout(initialTimer);
       window.removeEventListener("evacuation_generated", syncFromServer);
       supabase.removeChannel(channel);
     };
-  }, [schoolId]);
+  }, [schoolId, flushOutbox]);
 
-  // Update a single asset's evacuation status ("in_progress", "evacuated", or "pending")
+  // Update a single asset's evacuation status (queues locally if offline)
   const handleStatusChange = async (orderId, nextStatus) => {
     setUpdatingId(orderId);
     setActionError(null);
 
     const assignedName = nextStatus === "pending" ? null : staffDisplayName;
+    const updatedAt = new Date().toISOString();
+
+    const applyLocalUpdate = (currentOrders) => {
+      const updated = currentOrders.map((order) =>
+        order.order_id === orderId
+          ? {
+              ...order,
+              status: nextStatus,
+              handled_by_name: assignedName,
+              updated_at: updatedAt,
+            }
+          : order,
+      );
+      writeSnapshot(schoolId, updated, locationMap);
+      return updated;
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const queue = readOutbox(schoolId).filter((q) => q.orderId !== orderId);
+      queue.push({ orderId, nextStatus, assignedName, updatedAt });
+      writeOutbox(schoolId, queue);
+      setPendingQueueCount(queue.length);
+      setIsUsingCache(true);
+      setOrders((prev) => applyLocalUpdate(prev));
+      setUpdatingId(null);
+      return;
+    }
 
     try {
       const { error } = await supabase
@@ -234,24 +456,23 @@ export default function EvacuationTracker({
         .update({
           status: nextStatus,
           handled_by_name: assignedName,
-          updated_at: new Date().toISOString(),
+          updated_at: updatedAt,
         })
         .eq("order_id", orderId);
 
       if (error) throw error;
 
-      // Optimistic local update for instant button feedback
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.order_id === orderId
-            ? { ...order, status: nextStatus, handled_by_name: assignedName }
-            : order,
-        ),
-      );
+      setOrders((prev) => applyLocalUpdate(prev));
     } catch (error) {
       console.error("Error updating evacuation order:", error.message);
+      const queue = readOutbox(schoolId).filter((q) => q.orderId !== orderId);
+      queue.push({ orderId, nextStatus, assignedName, updatedAt });
+      writeOutbox(schoolId, queue);
+      setPendingQueueCount(queue.length);
+      setIsUsingCache(true);
+      setOrders((prev) => applyLocalUpdate(prev));
       setActionError(
-        `Could not update task: ${error.message}. Ensure your account has Supabase UPDATE permissions.`,
+        `Saved offline (${queue.length} queued) — will sync once Supabase reconnects.`,
       );
     } finally {
       setUpdatingId(null);
@@ -368,7 +589,7 @@ export default function EvacuationTracker({
       {/* Header & Admin Stand-Down Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-xl font-bold text-slate-800">
               Live Evacuation Task Board
             </h3>
@@ -382,6 +603,11 @@ export default function EvacuationTracker({
                 All Clear
               </Badge>
             )}
+            {!isOnline || isUsingCache ? (
+              <Badge variant="warning" icon={WifiIcon}>
+                Offline Snapshot
+              </Badge>
+            ) : null}
           </div>
           <p className="text-sm text-slate-500 mt-1">
             Claim assets as you move them so staff can coordinate across rooms
@@ -396,6 +622,7 @@ export default function EvacuationTracker({
               <Button
                 variant="danger"
                 onClick={() => setConfirmStandDown(true)}
+                disabled={!isOnline}
               >
                 <ExclamationTriangleIcon className="w-4 h-4" />
                 End Evacuation
@@ -421,6 +648,26 @@ export default function EvacuationTracker({
         </div>
       </div>
 
+      {/* Offline Fallback Banner */}
+      {(!isOnline || isUsingCache || pendingQueueCount > 0) && (
+        <div className="mb-4 p-3.5 bg-amber-50 border border-amber-300 text-amber-950 text-sm rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span className="font-bold">Offline Mode:</span> Displaying cached
+            evacuation snapshot
+            {lastSyncedAt
+              ? ` (last synced at ${formatSyncTime(lastSyncedAt)})`
+              : ""}
+            .
+            {pendingQueueCount > 0
+              ? ` ${pendingQueueCount} status update(s) queued to sync automatically.`
+              : ""}
+          </div>
+          <span className="text-xs font-mono text-amber-800 shrink-0">
+            PDF export still available
+          </span>
+        </div>
+      )}
+
       {/* Two-step confirmation banner for Headmaster / Asset Teacher Stand-Down */}
       {confirmStandDown && (
         <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -435,7 +682,7 @@ export default function EvacuationTracker({
             <Button
               variant="danger"
               onClick={handleEndEvacuation}
-              disabled={isStandingDown}
+              disabled={isStandingDown || !isOnline}
             >
               {isStandingDown ? "Closing..." : "Confirm Stand Down"}
             </Button>
