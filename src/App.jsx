@@ -30,7 +30,7 @@ import EvacuationTracker from "./features/telemetry/EvacuationTracker";
 import AssetMasterList from "./features/assets/AssetMasterList";
 import AssetMoveRequests from "./features/assets/AssetMoveRequests";
 import AssetRegistration from "./pages/AssetRegistration";
-import MobileAudit from "./pages/MobileAudit";
+import WebAudit from "./pages/WebAudit";
 
 // Utilities
 import LocationManager from "./pages/LocationManager";
@@ -167,7 +167,7 @@ function App() {
               navigate={navigate}
             />
           )}
-          {currentTab === "mobile-audit" && <MobileAudit user={session} />}
+          {currentTab === "mobile-audit" && <WebAudit user={session} />}
         </div>
       </div>
     </div>
