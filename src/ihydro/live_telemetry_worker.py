@@ -37,7 +37,7 @@ def get_total_pages():
         time.sleep(1) 
         return max_pages
     except Exception as e:
-        print(f"❌ Error finding pages: {e}")
+        print(f"[ERR] Error finding pages: {e}")
         return 1
 
 def scrape_live_data(max_pages, target_station_names=None):
@@ -45,7 +45,7 @@ def scrape_live_data(max_pages, target_station_names=None):
     live_data_dict = {}
     
     for page in range(1, max_pages + 1):
-        print(f"📡 Scraping Page {page}/{max_pages}...")
+        print(f"[FETCH] Scraping Page {page}/{max_pages}...")
         try:
             response = requests.get(f"{BASE_URL}{page}", headers=HEADERS, timeout=45)
             soup = BeautifulSoup(response.text, "html.parser")
@@ -71,16 +71,16 @@ def scrape_live_data(max_pages, target_station_names=None):
             # OPTIMIZATION 2: The "Early Break"
             # If we found exactly the amount of stations we requested, stop scraping!
             if target_station_names and len(live_data_dict) == len(target_station_names):
-                print(f"🎯 Found all {len(target_station_names)} requested stations! Stopping scraper early to save resources.")
+                print(f"[TARGET] Found all {len(target_station_names)} requested stations! Stopping scraper early to save resources.")
                 break
                 
             time.sleep(1)
 
         except requests.exceptions.ReadTimeout:
-            print(f"⚠️ Page {page} timed out! Skipping...")
+            print(f"[WARN] Page {page} timed out! Skipping...")
             continue
         except Exception as e:
-            print(f"❌ Unexpected error on Page {page}: {e}")
+            print(f"[ERR] Unexpected error on Page {page}: {e}")
             continue
 
     return live_data_dict
@@ -138,7 +138,7 @@ def run_telemetry_pipeline(target_school_id=None, target_station_ids=None):
     print(f"🌊 Starting Arus-SAMS Telemetry Pipeline {mode_text}...")
 
     if not active_station_ids:
-        print("❌ No stations mapped for this request. Exiting.")
+        print("[ERR] No stations mapped for this request. Exiting.")
         return
 
     # Fetch the details for only the stations we care about
@@ -147,7 +147,7 @@ def run_telemetry_pipeline(target_school_id=None, target_station_ids=None):
     ).in_("station_id", active_station_ids).execute()
     
     target_station_names = [s['station_name'] for s in station_lookup.data]
-    print(f"🎯 Targeting {len(target_station_names)} specific station(s): {target_station_names}")
+    print(f"[TARGET] Targeting {len(target_station_names)} specific station(s): {target_station_names}")
 
     # 2. Map the live website (Passing in our specific targets for the Early Break)
     max_pages = get_total_pages()
@@ -174,22 +174,22 @@ def run_telemetry_pipeline(target_school_id=None, target_station_ids=None):
                 "status": current_status
             }).execute()
             
-            print(f"✅ Logged {station_name}: {current_status.upper()} at {current_water_level}m")
+            print(f"[OK] Logged {station_name}: {current_status.upper()} at {current_water_level}m")
             inserted_count += 1
         else:
-            print(f"⚠️ Warning: {station_name} was offline or not found on iHYDRO today.")
+            print(f"[WARN] Warning: {station_name} was offline or not found on iHYDRO today.")
 
     # 4. Run Database Housekeeping ONLY if this is a full 30-min master sync
     if not target_school_id and not target_station_ids:
-        print("🧹 Running automated 7-day housekeeping...")
+        print("[CLEAN] Running automated 7-day housekeeping...")
         supabase.rpc("delete_old_water_data", {}).execute()
     
-    print(f"🚀 Pipeline Complete! Successfully updated {inserted_count} stations.")
+    print(f"[RUN] Pipeline Complete! Successfully updated {inserted_count} stations.")
 
 # --- 3. DAEMON LISTENER (REAL-TIME BRIDGE FOR LOCAL DEV) ---
 def listen_for_sync_requests():
     """Continuously polls Supabase to see if a Headmaster clicked 'Force Sync'."""
-    print("\n🎧 Telemetry Worker is running and listening for targeted Headmaster sync requests...")
+    print("\n[LISTEN] Telemetry Worker is running and listening for targeted Headmaster sync requests...")
     
     while True:
         try:
@@ -198,16 +198,16 @@ def listen_for_sync_requests():
             if response.data:
                 for school in response.data:
                     school_id = school['school_id']
-                    print(f"\n⚡ FORCE SYNC TRIGGERED for School ID: {school_id}")
+                    print(f"\n[ALERT] FORCE SYNC TRIGGERED for School ID: {school_id}")
                     run_telemetry_pipeline(target_school_id=school_id)
                     supabase.table("schools").update({"sync_requested": False}).eq("school_id", school_id).execute()
                     
-                print("\n✅ Targeted sync complete. Flags reset. Returning to listening mode...\n")
+                print("\n[OK] Targeted sync complete. Flags reset. Returning to listening mode...\n")
             else:
                 time.sleep(3)
                 
         except Exception as e:
-            print(f"⚠️ Listener encountered an error: {e}")
+            print(f"[WARN] Listener encountered an error: {e}")
             time.sleep(10)
 
 if __name__ == "__main__":
@@ -218,7 +218,7 @@ if __name__ == "__main__":
         if pending.data:
             for school in pending.data:
                 school_id = school["school_id"]
-                print(f"⚡ FORCE SYNC DETECTED for School ID: {school_id}")
+                print(f"[ALERT] FORCE SYNC DETECTED for School ID: {school_id}")
                 run_telemetry_pipeline(target_school_id=school_id)
         else:
             # 2. Automated Schedule: Check if we are at the 30-min mark (:00 or :30) or a 10-min Emergency mark
@@ -231,7 +231,7 @@ if __name__ == "__main__":
                 # We are on a :10, :20, :40, or :50 tick -> Check for flooding stations
                 emergency_ids = get_emergency_station_ids()
                 if emergency_ids:
-                    print(f"🚨 EMERGENCY TICK (:10/:20/:40/:50) — Syncing {len(emergency_ids)} station(s) in alert/warning/danger.")
+                    print(f"[CRIT] EMERGENCY TICK (:10/:20/:40/:50) — Syncing {len(emergency_ids)} station(s) in alert/warning/danger.")
                     run_telemetry_pipeline(target_station_ids=emergency_ids)
                 else:
                     # Fallback if someone manually clicked 'Run workflow' in GitHub UI off-schedule
@@ -241,12 +241,12 @@ if __name__ == "__main__":
         # 3. Always reset sync_requested to False so the React Force Sync button never gets stuck
         try:
             supabase.table("schools").update({"sync_requested": False}).eq("sync_requested", True).execute()
-            print("🔓 Verified all sync_requested flags are reset to False.")
+            print("[UNLOCK] Verified all sync_requested flags are reset to False.")
         except Exception as e:
-            print(f"⚠️ Could not reset sync flags: {e}")
+            print(f"[WARN] Could not reset sync flags: {e}")
 
     # 4. Exit cleanly in GitHub Actions (--once), or keep listening if run locally
     if "--once" in sys.argv:
-        print("✅ Single sync complete. Exiting.")
+        print("[OK] Single sync complete. Exiting.")
     else:
         listen_for_sync_requests()

@@ -1,5 +1,14 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../supabaseClient";
+import {
+  CameraIcon,
+  ArrowDownTrayIcon,
+  LockClosedIcon,
+  CheckIcon,
+  ExclamationTriangleIcon,
+  XMarkIcon,
+  ChevronDownIcon,
+} from "@heroicons/react/24/outline";
 
 const getPasswordStrength = (pwd) => {
   if (!pwd) return null;
@@ -33,37 +42,53 @@ const UserProfile = ({ session, onSessionUpdate }) => {
   const [pwError, setPwError] = useState(null);
   const [pwSuccess, setPwSuccess] = useState(false);
 
+  const sessionId = session?.id;
+
   useEffect(() => {
-    if (session && session.id) fetchProfileData();
-  }, [session]);
+    if (!sessionId) return;
 
-  const fetchProfileData = async () => {
-    setLoading(true);
-    const { data: staffData, error: staffError } = await supabase
-      .from("staff")
-      .select("id, full_name, role, email, phone_no, ic_number, school_id, profile_pic")
-      .eq("id", session.id)
-      .single();
+    let cancelled = false;
 
-    if (staffError) {
-      console.error("Error fetching profile:", staffError.message);
-      setLoading(false);
-      return;
-    }
-    setProfile(staffData);
-
-    if (staffData.school_id) {
-      const { data: schoolData, error: schoolError } = await supabase
-        .from("schools")
-        .select("school_name, school_code")
-        .eq("school_id", staffData.school_id)
+    const loadProfile = async () => {
+      const { data: staffData, error: staffError } = await supabase
+        .from("staff")
+        .select("id, full_name, role, email, phone_no, ic_number, school_id, profile_pic")
+        .eq("id", sessionId)
         .single();
-      if (!schoolError && schoolData) {
-        setSchoolInfo({ name: schoolData.school_name, code: schoolData.school_code });
+
+      if (cancelled) return;
+
+      if (staffError) {
+        console.error("Error fetching profile:", staffError.message);
+        setLoading(false);
+        return;
       }
-    }
-    setLoading(false);
-  };
+
+      setProfile(staffData);
+
+      if (staffData.school_id) {
+        const { data: schoolData, error: schoolError } = await supabase
+          .from("schools")
+          .select("school_name, school_code")
+          .eq("school_id", staffData.school_id)
+          .single();
+
+        if (cancelled) return;
+
+        if (!schoolError && schoolData) {
+          setSchoolInfo({ name: schoolData.school_name, code: schoolData.school_code });
+        }
+      }
+
+      setLoading(false);
+    };
+
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
 
   const handleUpdateAvatar = async (e) => {
     e.preventDefault();
@@ -163,9 +188,10 @@ const UserProfile = ({ session, onSessionUpdate }) => {
           {!isEditing && (
             <button
               onClick={() => setIsEditing(true)}
-              className="bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700 px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-slate-200"
+              className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700 px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-slate-200"
             >
-              📷 Change Picture
+              <CameraIcon className="w-4 h-4 shrink-0" />
+              <span>Change Picture</span>
             </button>
           )}
         </div>
@@ -207,8 +233,9 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                 Cancel
               </button>
               <button type="submit"
-                className="w-2/3 bg-teal-600 text-white font-bold py-2 rounded-lg hover:bg-teal-700 transition-colors shadow-md disabled:opacity-50" disabled={isUploading}>
-                {isUploading ? "Uploading..." : "💾 Save Picture"}
+                className="w-2/3 inline-flex items-center justify-center gap-1.5 bg-teal-600 text-white font-bold py-2 rounded-lg hover:bg-teal-700 transition-colors shadow-md disabled:opacity-50" disabled={isUploading}>
+                <ArrowDownTrayIcon className="w-4 h-4 shrink-0" />
+                <span>{isUploading ? "Uploading..." : "Save Picture"}</span>
               </button>
             </div>
           </form>
@@ -247,17 +274,17 @@ const UserProfile = ({ session, onSessionUpdate }) => {
           className="w-full flex items-center justify-between px-8 py-5 hover:bg-slate-50 transition-colors"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 font-bold text-lg">
-              🔒
+            <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
+              <LockClosedIcon className="w-5 h-5" />
             </div>
             <div className="text-left">
               <p className="font-bold text-slate-800">Change Password</p>
               <p className="text-xs text-slate-400 mt-0.5">Update your account access password</p>
             </div>
           </div>
-          <span className={`text-slate-400 text-sm font-bold transition-transform duration-200 ${showPasswordSection ? "rotate-180" : ""}`}>
-            ▼
-          </span>
+          <ChevronDownIcon
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${showPasswordSection ? "rotate-180" : ""}`}
+          />
         </button>
 
         {/* Expandable form */}
@@ -267,8 +294,8 @@ const UserProfile = ({ session, onSessionUpdate }) => {
             {/* Success state */}
             {pwSuccess ? (
               <div className="mt-6 flex flex-col items-center justify-center py-8 gap-3">
-                <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center text-green-600 text-3xl">
-                  ✓
+                <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center text-green-600">
+                  <CheckIcon className="w-8 h-8" />
                 </div>
                 <p className="font-bold text-green-700 text-lg">Password Updated!</p>
                 <p className="text-sm text-slate-400">Your new password is now active.</p>
@@ -279,8 +306,8 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                 {/* Error banner */}
                 {pwError && (
                   <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-                    <span className="font-bold text-base">⚠</span>
-                    {pwError}
+                    <ExclamationTriangleIcon className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{pwError}</span>
                   </div>
                 )}
 
@@ -336,10 +363,16 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                     </button>
                   </div>
                   {passwordsMatch && (
-                    <p className="mt-1.5 text-xs text-green-600 font-semibold">✓ Passwords match</p>
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-green-600 font-semibold">
+                      <CheckIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Passwords match</span>
+                    </p>
                   )}
                   {passwordsMismatch && (
-                    <p className="mt-1.5 text-xs text-red-500 font-semibold">✕ Passwords do not match</p>
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-red-500 font-semibold">
+                      <XMarkIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Passwords do not match</span>
+                    </p>
                   )}
                 </div>
 
@@ -352,9 +385,10 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                   <button
                     type="submit"
                     disabled={pwLoading || !passwordsMatch}
-                    className="w-2/3 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-bold shadow transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-2/3 inline-flex items-center justify-center gap-1.5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-bold shadow transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {pwLoading ? "Updating..." : "🔒 Update Password"}
+                    <LockClosedIcon className="w-4 h-4 shrink-0" />
+                    <span>{pwLoading ? "Updating..." : "Update Password"}</span>
                   </button>
                 </div>
               </form>

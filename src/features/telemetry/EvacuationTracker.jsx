@@ -969,7 +969,7 @@ export default function EvacuationTracker({
                   MCDA Score
                 </th>
                 <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                  Evacuation Route (From ➔ To)
+                  Evacuation Route (From -> To)
                 </th>
                 <th className="p-4 text-xs font-bold text-slate-500 uppercase">
                   Status & Handler

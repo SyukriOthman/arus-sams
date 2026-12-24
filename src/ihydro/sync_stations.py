@@ -55,21 +55,21 @@ def sync_all_stations():
     initial_response = requests.get(initial_url, headers=HEADERS, timeout=15)
 
     if initial_response.status_code != 200:
-        print("⚠️ Failed to reach iHYDRO. Stopping sync.")
+        print("[WARN] Failed to reach iHYDRO. Stopping sync.")
         return
 
     initial_soup = BeautifulSoup(initial_response.text, "html.parser")
 
     # Calculate the max pages dynamically! (Usually 8)
     max_pages = get_max_pages(initial_soup)
-    print(f"📊 Discovered {max_pages} total pages of station data to process.")
+    print(f"[STATS] Discovered {max_pages} total pages of station data to process.")
 
     total_upserted = 0
 
     # --- 2. THE STRICT LOOP (No more infinite loops!) ---
     for page in range(1, max_pages + 1):
         url = f"https://ihydro.sarawak.gov.my/iHydro/en/datatable/waterlevel/latest-waterlevel.jsp?page={page}"
-        print(f"📄 Scraping Page {page}/{max_pages}...")
+        print(f"[PAGE] Scraping Page {page}/{max_pages}...")
 
         response = requests.get(url, headers=HEADERS, timeout=15)
         soup = BeautifulSoup(response.text, "html.parser")
@@ -119,14 +119,14 @@ def sync_all_stations():
                     on_conflict="station_no"
                 ).execute()
 
-                print(f"✅ Upserted {len(stations_batch)} stations.")
+                print(f"[OK] Upserted {len(stations_batch)} stations.")
                 total_upserted += len(stations_batch)
             except Exception as e:
-                print(f"❌ Database error on Page {page}: {e}")
+                print(f"[ERR] Database error on Page {page}: {e}")
 
         time.sleep(1)  # Brief pause so we don't overload the government server
 
-    print(f"🎉 Sync Complete! {total_upserted} total stations processed.")
+    print(f"[DONE] Sync Complete! {total_upserted} total stations processed.")
 
 
 if __name__ == "__main__":

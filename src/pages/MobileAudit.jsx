@@ -1,4 +1,13 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import {
+  CameraIcon,
+  PhotoIcon,
+  PencilSquareIcon,
+  ClipboardDocumentListIcon,
+  CheckIcon,
+  ExclamationTriangleIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline'
 import { supabase } from '../supabaseClient'
 
 const CONDITIONS = [
@@ -10,8 +19,14 @@ const CONDITIONS = [
 ]
 
 const USAGE_OPTIONS = [
-  { value: 'In Use',     label: 'In Use',     desc: 'Sedang Digunakan', icon: '🟢' },
-  { value: 'Not In Use', label: 'Not In Use', desc: 'Tidak Digunakan',  icon: '⚪' },
+  { value: 'In Use',     label: 'In Use',     desc: 'Sedang Digunakan', dot: 'bg-emerald-500' },
+  { value: 'Not In Use', label: 'Not In Use', desc: 'Tidak Digunakan',  dot: 'bg-slate-400'   },
+]
+
+const INPUT_TABS = [
+  { key: 'camera', Icon: CameraIcon,       label: 'Camera', sub: 'Recommended' },
+  { key: 'upload', Icon: PhotoIcon,        label: 'Upload',  sub: 'From gallery' },
+  { key: 'manual', Icon: PencilSquareIcon, label: 'Type',    sub: 'Manual ID'    },
 ]
 
 const CONDITION_BADGE = {
@@ -97,15 +112,15 @@ export default function MobileAudit({ user }) {
 
   // ── Camera ────────────────────────────────────────────────────────────────
 
-  const stopCamera = async () => {
+  const stopCamera = useCallback(async () => {
     if (scannerRef.current) {
-      try { await scannerRef.current.stop() } catch {}
-      try { scannerRef.current.clear() } catch {}
+      try { await scannerRef.current.stop() } catch (err) { console.debug('Camera stop skipped:', err) }
+      try { scannerRef.current.clear() } catch (err) { console.debug('Camera clear skipped:', err) }
       scannerRef.current = null
     }
     setCameraActive(false)
     setCameraScanning(false)
-  }
+  }, [])
 
   const startCamera = async () => {
     setCameraError(null)
@@ -138,16 +153,26 @@ export default function MobileAudit({ user }) {
         setCameraError('Could not start camera. ' + (err?.message || ''))
       }
       setCameraActive(false)
-      if (scannerRef.current) { try { scannerRef.current.clear() } catch {}; scannerRef.current = null }
+      if (scannerRef.current) {
+        try { scannerRef.current.clear() } catch (clearErr) { console.debug('Camera cleanup skipped:', clearErr) }
+        scannerRef.current = null
+      }
     }
   }
 
   useEffect(() => {
-    if (inputTab !== 'camera' || asset) stopCamera()
-   
-  }, [inputTab, asset])
+    if (inputTab !== 'camera' || asset) {
+      queueMicrotask(() => {
+        void stopCamera()
+      })
+    }
+  }, [inputTab, asset, stopCamera])
 
-  useEffect(() => { return () => { stopCamera() } }, [])  
+  useEffect(() => {
+    return () => {
+      void stopCamera()
+    }
+  }, [stopCamera])
 
   // ── Asset lookup ──────────────────────────────────────────────────────────
 
@@ -191,7 +216,7 @@ export default function MobileAudit({ user }) {
       const { Html5Qrcode } = await import('html5-qrcode')
       const scanner = new Html5Qrcode('qr-file-hidden')
       const decoded = await scanner.scanFile(file, false)
-      try { scanner.clear() } catch {}
+      try { scanner.clear() } catch (clearErr) { console.debug('File scanner clear skipped:', clearErr) }
       lookupAsset(decoded.trim().toUpperCase())
     } catch {
       setUploadError('No QR code detected in this image. Try a clearer photo or switch to the Type tab.')
@@ -233,7 +258,9 @@ export default function MobileAudit({ user }) {
             const { data: urlData } = supabase.storage.from('asset-images').getPublicUrl(path)
             photoUrl = urlData.publicUrl
           }
-        } catch {}
+        } catch (uploadErr) {
+          console.debug('Audit photo upload skipped:', uploadErr)
+        }
       }
       const { error: insErr } = await supabase.from('asset_inspection').insert([{
         asset_id: asset.asset_id, staff_id: user?.id || null, session_id: null,
@@ -257,7 +284,9 @@ export default function MobileAudit({ user }) {
           log_details: `Audit: Condition=${physicalCondition}, Usage=${usageStatus}`,
           log_timestamp: now.toISOString(),
         }])
-      } catch {}
+      } catch (logErr) {
+        console.debug('Audit log history skipped:', logErr)
+      }
       await fetchRecentAudits()
       setSubmitted({ assetName: asset.asset_name, qrId: asset.qr_code_id, condition: physicalCondition, time: `${inspectionDate} ${inspectionTime}` })
     } catch (err) {
@@ -309,7 +338,9 @@ export default function MobileAudit({ user }) {
       <div className="max-w-lg mx-auto space-y-4">
         <div className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
           <div className="bg-gradient-to-br from-teal-500 to-teal-600 p-8 text-center">
-            <div className="w-20 h-20 bg-white bg-opacity-20 rounded-full flex items-center justify-center text-4xl mx-auto mb-3">✓</div>
+            <div className="w-20 h-20 bg-white bg-opacity-20 rounded-full flex items-center justify-center mx-auto mb-3">
+              <CheckIcon className="w-10 h-10 text-white" />
+            </div>
             <h2 className="text-xl font-bold text-white">Audit Submitted</h2>
             <p className="text-teal-100 text-sm mt-1">{submitted.time}</p>
           </div>
@@ -323,12 +354,14 @@ export default function MobileAudit({ user }) {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <button onClick={handleReset}
-                className="py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm transition-colors">
-                📷 Scan Next
+                className="py-3 inline-flex items-center justify-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm transition-colors">
+                <CameraIcon className="w-4 h-4 shrink-0" />
+                <span>Scan Next</span>
               </button>
               <button onClick={() => { fetchRecentAudits(); setSubmitted(null) }}
-                className="py-3 border border-slate-300 text-slate-700 font-bold rounded-xl text-sm hover:bg-slate-50">
-                📋 History
+                className="py-3 inline-flex items-center justify-center gap-1.5 border border-slate-300 text-slate-700 font-bold rounded-xl text-sm hover:bg-slate-50">
+                <ClipboardDocumentListIcon className="w-4 h-4 shrink-0" />
+                <span>History</span>
               </button>
             </div>
           </div>
@@ -402,21 +435,19 @@ export default function MobileAudit({ user }) {
               {/* Segmented tab control */}
               <div className="p-3 border-b border-slate-100">
                 <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
-                  {[
-                    { key: 'camera', icon: '📷', label: 'Camera', sub: 'Recommended' },
-                    { key: 'upload', icon: '🖼',  label: 'Upload',  sub: 'From gallery' },
-                    { key: 'manual', icon: '⌨️',  label: 'Type',    sub: 'Manual ID'   },
-                  ].map(t => (
-                    <button key={t.key} onClick={() => setInputTab(t.key)}
+                  {INPUT_TABS.map(({ key, Icon, label, sub }) => (
+                    <button key={key} onClick={() => setInputTab(key)}
                       className={`flex-1 py-2.5 px-1 rounded-lg text-center transition-all ${
-                        inputTab === t.key
+                        inputTab === key
                           ? 'bg-white shadow-sm'
                           : 'hover:bg-white/50'
                       }`}>
-                      <p className={`text-base leading-none mb-0.5`}>{t.icon}</p>
-                      <p className={`text-xs font-bold leading-none ${inputTab === t.key ? 'text-teal-600' : 'text-slate-500'}`}>{t.label}</p>
-                      {inputTab === t.key && t.key === 'camera' && (
-                        <p className="text-[10px] text-teal-400 mt-0.5 leading-none">{t.sub}</p>
+                      <span className={`inline-flex justify-center mb-0.5 ${inputTab === key ? 'text-teal-600' : 'text-slate-500'}`}>
+                        <Icon className="w-5 h-5" />
+                      </span>
+                      <p className={`text-xs font-bold leading-none ${inputTab === key ? 'text-teal-600' : 'text-slate-500'}`}>{label}</p>
+                      {inputTab === key && key === 'camera' && (
+                        <p className="text-[10px] text-teal-400 mt-0.5 leading-none">{sub}</p>
                       )}
                     </button>
                   ))}
@@ -436,8 +467,9 @@ export default function MobileAudit({ user }) {
                         </div>
                         <div className="absolute inset-x-0 bottom-0 p-5 flex flex-col items-center">
                           <button onClick={startCamera}
-                            className="w-full max-w-xs py-3.5 bg-teal-500 hover:bg-teal-400 active:bg-teal-600 text-white font-bold rounded-xl text-sm shadow-lg transition-colors">
-                            📷 Start Scanner
+                            className="w-full max-w-xs py-3.5 inline-flex items-center justify-center gap-2 bg-teal-500 hover:bg-teal-400 active:bg-teal-600 text-white font-bold rounded-xl text-sm shadow-lg transition-colors">
+                            <CameraIcon className="w-4 h-4 shrink-0" />
+                            <span>Start Scanner</span>
                           </button>
                           <p className="text-slate-400 text-xs mt-2">Tap to activate rear camera</p>
                         </div>
@@ -479,7 +511,7 @@ export default function MobileAudit({ user }) {
                   {cameraError && (
                     <div className="p-5 space-y-3">
                       <div className="flex gap-3 p-4 bg-red-50 border border-red-200 rounded-xl">
-                        <span className="text-2xl flex-shrink-0">📷</span>
+                        <CameraIcon className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
                         <div>
                           <p className="text-sm font-bold text-red-700 mb-0.5">Camera Error</p>
                           <p className="text-xs text-red-600">{cameraError}</p>
@@ -516,7 +548,9 @@ export default function MobileAudit({ user }) {
                           </>
                         ) : (
                           <>
-                            <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center text-3xl mb-3">🖼</div>
+                            <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mb-3">
+                              <PhotoIcon className="w-8 h-8 text-slate-500" />
+                            </div>
                             <p className="text-sm font-bold text-slate-700">Tap to upload image</p>
                             <p className="text-xs text-slate-400 mt-1">PNG, JPG — containing a QR code</p>
                             <p className="text-xs text-slate-400 mt-3 px-4">Useful when camera is unavailable or for screenshot QR codes</p>
@@ -528,8 +562,8 @@ export default function MobileAudit({ user }) {
                       onChange={e => e.target.files[0] && handleFileUpload(e.target.files[0])} />
                   </label>
                   {uploadError && (
-                    <div className="flex gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
-                      <span>⚠</span>
+                    <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+                      <ExclamationTriangleIcon className="w-4 h-4 shrink-0 text-red-600" />
                       <span>{uploadError}</span>
                     </div>
                   )}
@@ -586,12 +620,14 @@ export default function MobileAudit({ user }) {
                 <p className="text-sm text-slate-600">{assetError}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => { setAssetError(null); setInputTab('camera') }}
-                    className="py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm">
-                    📷 Scan Again
+                    className="py-3 inline-flex items-center justify-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm">
+                    <CameraIcon className="w-4 h-4 shrink-0" />
+                    <span>Scan Again</span>
                   </button>
                   <button onClick={() => { setAssetError(null); setInputTab('manual') }}
-                    className="py-3 border border-slate-300 text-slate-700 font-bold rounded-xl text-sm hover:bg-slate-50">
-                    ⌨️ Type ID
+                    className="py-3 inline-flex items-center justify-center gap-1.5 border border-slate-300 text-slate-700 font-bold rounded-xl text-sm hover:bg-slate-50">
+                    <PencilSquareIcon className="w-4 h-4 shrink-0" />
+                    <span>Type ID</span>
                   </button>
                 </div>
               </div>
@@ -602,7 +638,10 @@ export default function MobileAudit({ user }) {
           {asset && (
             <div className="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
               <div className="px-5 py-3 bg-gradient-to-r from-teal-500 to-teal-600 flex items-center gap-2">
-                <span className="text-white text-sm font-bold">✓ Asset Found</span>
+                <span className="inline-flex items-center gap-1 text-white text-sm font-bold">
+                  <CheckIcon className="w-4 h-4 shrink-0" />
+                  <span>Asset Found</span>
+                </span>
                 <span className={`ml-auto px-2 py-0.5 rounded-full text-xs font-bold ${
                   asset.status === 'Active' ? 'bg-green-400 text-white' :
                   asset.status === 'Lost' ? 'bg-orange-400 text-white' :
@@ -630,8 +669,9 @@ export default function MobileAudit({ user }) {
                   </div>
                 </div>
                 <button onClick={handleReset}
-                  className="w-full py-2.5 border-2 border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 font-bold rounded-xl text-sm transition-colors">
-                  ✕ Scan Different Asset
+                  className="w-full py-2.5 inline-flex items-center justify-center gap-1.5 border-2 border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 font-bold rounded-xl text-sm transition-colors">
+                  <XMarkIcon className="w-4 h-4 shrink-0" />
+                  <span>Scan Different Asset</span>
                 </button>
               </div>
             </div>
@@ -664,8 +704,9 @@ export default function MobileAudit({ user }) {
                           checked={usageStatus === opt.value}
                           onChange={() => setUsageStatus(opt.value)}
                           className="accent-teal-600 w-4 h-4 flex-shrink-0" />
+                        <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${opt.dot}`} />
                         <div>
-                          <p className="text-sm font-bold text-slate-800">{opt.icon} {opt.label}</p>
+                          <p className="text-sm font-bold text-slate-800">{opt.label}</p>
                           <p className="text-xs text-slate-400">{opt.desc}</p>
                         </div>
                       </label>
@@ -724,7 +765,10 @@ export default function MobileAudit({ user }) {
                           </div>
                         </div>
                       ) : (
-                        <p className="text-sm text-slate-500">📷 Take Photo or Upload</p>
+                        <p className="inline-flex items-center justify-center gap-1.5 text-sm text-slate-500">
+                          <CameraIcon className="w-4 h-4 shrink-0" />
+                          <span>Take Photo or Upload</span>
+                        </p>
                       )}
                     </div>
                     {!photoPreview && (
@@ -776,7 +820,12 @@ export default function MobileAudit({ user }) {
                       <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       Submitting…
                     </span>
-                  ) : '✓ Submit Audit Record'}
+                  ) : (
+                    <span className="inline-flex items-center justify-center gap-1.5">
+                      <CheckIcon className="w-4 h-4 shrink-0" />
+                      <span>Submit Audit Record</span>
+                    </span>
+                  )}
                 </button>
 
                 {(!usageStatus || !physicalCondition) && (

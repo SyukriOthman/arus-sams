@@ -33,7 +33,7 @@ export default function AdminEditStaffForm({ staff, onSuccess, onCancel }) {
           <h2 className="text-2xl font-bold text-slate-800">Update Profile: {staff.full_name}</h2>
           <p className="text-sm text-slate-500">Modify staff workspace scope and contact details.</p>
         </div>
-        <button type="button" onClick={onCancel} className="text-slate-400 hover:text-slate-700 font-bold text-xl">✕</button>
+        <button type="button" onClick={onCancel} className="text-slate-400 hover:text-slate-700 font-bold text-xl">x</button>
       </div>
 
       <form onSubmit={handleUpdateStaff} className="space-y-4">

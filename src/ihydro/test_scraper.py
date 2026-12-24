@@ -30,7 +30,7 @@ def fetch_and_log_telemetry():
 
         if response.status_code != 200:
             print(
-                f"⚠️ Failed to reach iHYDRO. Status Code: {response.status_code}")
+                f"[WARN] Failed to reach iHYDRO. Status Code: {response.status_code}")
             return
 
         soup = BeautifulSoup(response.text, "html.parser")
@@ -39,7 +39,7 @@ def fetch_and_log_telemetry():
 
         if not station_link:
             print(
-                "⚠️ Could not find 'Batu Kawa Bridge' on the page. Did the layout change?")
+                "[WARN] Could not find 'Batu Kawa Bridge' on the page. Did the layout change?")
             return
 
         row = station_link.find_parent('tr')
@@ -54,7 +54,7 @@ def fetch_and_log_telemetry():
         scraped_station_no = href.split("station=")[1]
 
         print(
-            f"✅ Data parsed: {station_name} -> {live_water_level}m at {recorded_time}")
+            f"[OK] Data parsed: {station_name} -> {live_water_level}m at {recorded_time}")
 
         # Push to Supabase (UPGRADED SECTION)
         # We also fetch the danger_level so Python can do the math dynamically!
@@ -77,19 +77,19 @@ def fetch_and_log_telemetry():
             }).execute()
 
             if is_critical:
-                print("🚨 CRITICAL: Danger level breached! Pushing alert to Arus-SAMS.")
+                print("[CRIT] CRITICAL: Danger level breached! Pushing alert to Arus-SAMS.")
             else:
-                print("✅ Database insert successful! Sleeping until next cycle...")
+                print("[OK] Database insert successful! Sleeping until next cycle...")
         else:
             print(
-                f"⚠️ Station '{scraped_station_no}' not found in Supabase 'stations' table.")
+                f"[WARN] Station '{scraped_station_no}' not found in Supabase 'stations' table.")
 
     except Exception as e:
-        print(f"❌ An error occurred during the cycle: {e}")
+        print(f"[ERR] An error occurred during the cycle: {e}")
 
 
 # --- 3. THE AUTOMATION LOOP ---
-print("🚀 Starting Arus-SAMS Telemetry Background Service...")
+print("[RUN] Starting Arus-SAMS Telemetry Background Service...")
 print(f"Polling interval set to: {POLL_INTERVAL_SECONDS / 60} minutes.")
 
 # This loop runs forever until you press Ctrl+C in the terminal

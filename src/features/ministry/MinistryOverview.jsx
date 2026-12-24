@@ -14,6 +14,8 @@ import {
   ExclamationCircleIcon,
   ArrowPathIcon,
   SignalIcon,
+  SignalSlashIcon,
+  BoltIcon,
   CubeIcon
 } from "@heroicons/react/24/outline";
 
@@ -395,8 +397,9 @@ export default function MinistryOverview() {
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
               <SignalIcon className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="text-xs">
-                <p className="font-bold text-amber-900">
-                  ⚡ Active Station Failover ({readiness.failoverSchools.length})
+                <p className="font-bold text-amber-900 inline-flex items-center gap-1">
+                  <BoltIcon className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                  <span>Active Station Failover ({readiness.failoverSchools.length})</span>
                 </p>
                 <p className="text-amber-700 mt-1">
                   Primary (P1) sensor offline; automatically switched to backup:{" "}
@@ -414,8 +417,9 @@ export default function MinistryOverview() {
             <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 flex items-start gap-3">
               <MapPinIcon className="w-5 h-5 text-slate-600 shrink-0 mt-0.5" />
               <div className="text-xs">
-                <p className="font-bold text-slate-800">
-                  ⚪ Unmapped / Offline Telemetry ({readiness.unmappedSchools.length})
+                <p className="font-bold text-slate-800 inline-flex items-center gap-1">
+                  <SignalSlashIcon className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                  <span>Unmapped / Offline Telemetry ({readiness.unmappedSchools.length})</span>
                 </p>
                 <p className="text-slate-600 mt-1">
                   Needs station mapping or sync:{" "}
@@ -505,8 +509,9 @@ export default function MinistryOverview() {
                           {alert.schoolName}
                         </h4>
                         {alert.isFailover ? (
-                          <span className="text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-md">
-                            ⚡ Failover Sensor (P{alert.priority})
+                          <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-md">
+                            <BoltIcon className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                            <span>Failover Sensor (P{alert.priority})</span>
                           </span>
                         ) : (
                           <span className="text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-md">

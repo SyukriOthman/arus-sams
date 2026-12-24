@@ -11,6 +11,7 @@ import {
   HashtagIcon,
   FunnelIcon,
   SignalIcon,
+  BoltIcon,
   PhoneIcon,
   ChatBubbleLeftRightIcon,
   ArrowPathIcon,
@@ -618,8 +619,8 @@ export default function SchoolsTable({
 
                                     {isFailover ? (
                                       <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-md">
-                                        ⚡ Failover Active (Using P
-                                        {activeStation.priority})
+                                        <BoltIcon className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                                        <span>Failover Active (Using P{activeStation.priority})</span>
                                       </span>
                                     ) : (
                                       <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
