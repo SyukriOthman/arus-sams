@@ -19,6 +19,8 @@ export default function Button({
       "bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 hover:-translate-y-0.5 active:translate-y-0 focus:ring-red-400",
     ghost:
       "bg-transparent hover:bg-slate-100 text-slate-600 hover:text-slate-900 focus:ring-slate-300",
+    cancel:
+      "bg-white border border-red-300 text-red-600 hover:bg-red-50 hover:border-red-400 focus:ring-red-500",
   };
 
   return (

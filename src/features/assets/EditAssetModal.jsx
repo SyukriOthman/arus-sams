@@ -244,7 +244,7 @@ export default function EditAssetModal({
               <Button
                 type="button"
                 onClick={onClose}
-                variant="secondary"
+                variant="cancel"
                 className="flex-1 py-2.5"
               >
                 Cancel

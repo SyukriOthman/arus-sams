@@ -282,7 +282,7 @@ function QrModal({ asset, locationPath, schoolName, onClose }) {
 
             <Button
               onClick={onClose}
-              variant="secondary"
+              variant="cancel"
               className="w-full py-2.5 text-sm"
             >
               Close
@@ -1654,7 +1654,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                   <Button
                     type="button"
                     onClick={closeDisposalModal}
-                    variant="secondary"
+                    variant="cancel"
                     disabled={Boolean(disposingAssetId)}
                     className="flex-1 py-2.5"
                   >
@@ -1783,7 +1783,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                 <Button
                   type="button"
                   onClick={() => setInfoModalAsset(null)}
-                  variant="secondary"
+                  variant="cancel"
                   className="w-full py-2.5"
                 >
                   Close

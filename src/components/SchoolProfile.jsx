@@ -4,8 +4,6 @@ import SchoolFloodDashboard from "../features/telemetry/SchoolFloodDashboard";
 import {
   BuildingOfficeIcon,
   PencilSquareIcon,
-  CheckIcon,
-  XMarkIcon,
   MapPinIcon,
   PhoneIcon,
   GlobeAltIcon,
@@ -36,28 +34,30 @@ const MALAYSIA_STATES = [
   { state: "W.P. Putrajaya", ptj: "JPNWPP" },
 ];
 
-const SchoolProfile = ({ school_id, userRole }) => {
-  const [school, setSchool] = useState({
-    school_code: "",
-    school_name: "",
-    address_line: "",
-    postcode: "",
-    city: "",
-    state: "",
-    ptj_code: "",
-    latitude: "",
-    longitude: "",
-    contact_no: "",
-  });
+const EMPTY_SCHOOL = {
+  school_code: "",
+  school_name: "",
+  address_line: "",
+  postcode: "",
+  city: "",
+  state: "",
+  ptj_code: "",
+  latitude: "",
+  longitude: "",
+  contact_no: "",
+};
 
-  const [loading, setLoading] = useState(true);
+const SchoolProfile = ({ school_id, userRole }) => {
+  const [school, setSchool] = useState(EMPTY_SCHOOL);
+  const [loading, setLoading] = useState(Boolean(school_id));
   const [isEditing, setIsEditing] = useState(false);
   const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
 
   const canEdit = userRole === "superadmin" || userRole === "headmaster";
 
   const fetchSchoolData = useCallback(async () => {
-    setLoading(true);
+    if (!school_id) return;
+
     const { data, error } = await supabase
       .from("schools")
       .select("*")
@@ -66,7 +66,10 @@ const SchoolProfile = ({ school_id, userRole }) => {
 
     if (error) {
       console.error("Supabase Fetch Error:", error.message);
-    } else if (data) {
+      return;
+    }
+
+    if (data) {
       setSchool({
         school_code: data.school_code || "",
         school_name: data.school_name || "",
@@ -75,21 +78,53 @@ const SchoolProfile = ({ school_id, userRole }) => {
         city: data.city || "",
         state: data.state || "",
         ptj_code: data.ptj_code || "",
-        latitude: data.latitude || "",
-        longitude: data.longitude || "",
+        latitude: data.latitude ?? "",
+        longitude: data.longitude ?? "",
         contact_no: data.contact_no || "",
       });
     }
-    setLoading(false);
   }, [school_id]);
 
   useEffect(() => {
-    if (school_id) {
-      fetchSchoolData();
-    } else {
+    if (!school_id) return;
+
+    let cancelled = false;
+
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("schools")
+        .select("*")
+        .eq("school_id", school_id)
+        .single();
+
+      if (cancelled) return;
+
+      if (error) {
+        console.error("Supabase Fetch Error:", error.message);
+      } else if (data) {
+        setSchool({
+          school_code: data.school_code || "",
+          school_name: data.school_name || "",
+          address_line: data.address_line || "",
+          postcode: data.postcode || "",
+          city: data.city || "",
+          state: data.state || "",
+          ptj_code: data.ptj_code || "",
+          latitude: data.latitude ?? "",
+          longitude: data.longitude ?? "",
+          contact_no: data.contact_no || "",
+        });
+      }
+
       setLoading(false);
-    }
-  }, [school_id, fetchSchoolData]);
+    };
+
+    void loadInitial();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [school_id]);
 
   const handleStateChange = (e) => {
     const selected = e.target.value;
@@ -99,6 +134,11 @@ const SchoolProfile = ({ school_id, userRole }) => {
       state: selected,
       ptj_code: match ? match.ptj : "",
     });
+  };
+
+  const handleCancelEdit = async () => {
+    setIsEditing(false);
+    await fetchSchoolData();
   };
 
   const handleUpdate = async (e) => {
@@ -137,7 +177,7 @@ const SchoolProfile = ({ school_id, userRole }) => {
 
       alert("School Profile Updated Successfully!");
       setIsEditing(false);
-      setDashboardRefreshKey(prev => prev + 1);
+      setDashboardRefreshKey((prev) => prev + 1);
     }
   };
 
@@ -154,7 +194,8 @@ const SchoolProfile = ({ school_id, userRole }) => {
               School Profile
             </h2>
             <p className="text-slate-500 text-sm mt-1">
-              Manage institutional identity, geographic coordinates, and contact information.
+              Manage institutional identity, geographic coordinates, and contact
+              information.
             </p>
           </div>
         </div>
@@ -239,7 +280,7 @@ const SchoolProfile = ({ school_id, userRole }) => {
                           Geographic Coordinates
                         </p>
                         <div className="text-slate-800 font-mono text-sm">
-                          {school.latitude && school.longitude ? (
+                          {school.latitude !== "" && school.longitude !== "" ? (
                             <p>
                               {school.latitude}, {school.longitude}
                             </p>
@@ -369,21 +410,17 @@ const SchoolProfile = ({ school_id, userRole }) => {
                   </div>
 
                   <div className="flex gap-3 pt-4 border-t border-slate-100">
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      className="flex-1"
-                    >
-                      <CheckIcon className="w-5 h-5 mr-2" />
+                    <Button type="submit" variant="primary" className="flex-1">
+                      
                       Save Changes
                     </Button>
                     <Button
-                      variant="secondary"
-                      onClick={() => setIsEditing(false)}
+                      variant="cancel"
+                      onClick={handleCancelEdit}
                       className="flex-1"
                       type="button"
                     >
-                      <XMarkIcon className="w-5 h-5 mr-2" />
+                      
                       Cancel
                     </Button>
                   </div>
@@ -395,7 +432,11 @@ const SchoolProfile = ({ school_id, userRole }) => {
       </div>
 
       <div className="mt-12">
-        <SchoolFloodDashboard key={dashboardRefreshKey} schoolId={school_id} userRole={userRole} />
+        <SchoolFloodDashboard
+          key={dashboardRefreshKey}
+          schoolId={school_id}
+          userRole={userRole}
+        />
       </div>
     </div>
   );
