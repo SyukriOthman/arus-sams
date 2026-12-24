@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Text from '@/components/ui/AppText';
 import Card from '@/components/ui/Card';
@@ -162,6 +163,9 @@ export default function EvacuationTracker({
           )}
         </View>
         <Text style={styles.subtitle}>Claim assets as you move them so staff can coordinate across rooms in real time.</Text>
+        {remaining > 0 ? (
+          <Button title="Scan Assets Into Safe Room" icon="qr-code-outline" onPress={() => router.push('/move')} />
+        ) : null}
         <View style={styles.headerButtons}>
           {canCommand && remaining > 0 && !confirmStandDown ? (
             <Button title="End Evacuation" icon="warning-outline" variant="danger" compact onPress={() => setConfirmStandDown(true)} />

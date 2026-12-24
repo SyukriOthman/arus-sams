@@ -10,6 +10,7 @@ React Native (Expo) mobile app for Arus-SAMS, ported from the mobile screens of 
   sort, live updates, QR code view, share, print, Generate QR, Print All QR, request / approve / reject disposal,
   return an evacuated asset to its home room
 - **QR Audit Input**: native camera scanner, scan from an image, type the QR ID, audit form with photo, today's audits
+- **Move Assets**: scan the room QR, then each asset, for flood moves and approved normal moves
 - **School Profile**: school details, Early Warning Telemetry cards, Confirm Evacuation and Force Sync
   (Headmaster and Asset Teacher), and the Live Evacuation Task Board
 - **Evacuation Tasks**: live task board where staff claim, move and mark assets evacuated

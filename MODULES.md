@@ -24,6 +24,23 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
 | M7 | Sarawak_Refactoring sync: new theme and fonts, auth screens, sidebar, asset list workflows | ✅ | see "Sarawak_Refactoring sync" below | see below |
 | M8 | Evacuation workflow: Confirm Evacuation, Live Evacuation Task Board, Evacuation Tasks menu item | ✅ | `features/telemetry/EvacuationTracker.jsx`, `useFloodDashboard.js`, `DashboardHeader.jsx`, `Sidebar.jsx` | `src/app/(app)/evacuation.tsx`, `src/features/evacuation/*`, `src/features/telemetry/*` |
 
+## New mobile features (not in the PWA)
+
+| # | Module | Status | Files |
+|---|---|---|---|
+| N1 | Move Assets: scan the room QR, then each asset (flood and normal moves) | ✅ needs testing on a phone | `src/app/(app)/move.tsx`, `src/features/move/*`, continuous mode in `src/features/audit/QrScanner.tsx` |
+
+**Move Assets rules**
+- Room QR format is `{school code}-LOC-{location_id}` (e.g. `YBA1346-LOC-00012`). Labels are printed in the web
+  dashboard's Location Manager (`src/utils/roomQr.js`). Change both files together.
+- **Flood move** (the school has pending or in-progress evacuation orders): all school roles. The scanned room is saved as the
+  temporary location even if the plan chose another room; the home room is kept. A room that is not a safe zone shows a warning.
+- An asset that is not on the evacuation list is added as an evacuated order. The database only lets Headmasters
+  and Asset Teachers add orders, so a Standard Teacher is told to ask one of them.
+- **Normal move**: Asset Teachers need a move request approved by the Headmaster for that room. The Headmaster can move
+  directly; it is still saved in `asset_move_requests`.
+- Needs internet. The offline queue is not built yet.
+
 ### Sarawak_Refactoring sync (what changed from the first port)
 - **Theme**: DM Sans body and Sora headings (`src/theme/typography.ts`, `src/components/ui/AppText.tsx`),
   slate-50 page background, teal→emerald gradient primary button, white secondary button, ghost variant,

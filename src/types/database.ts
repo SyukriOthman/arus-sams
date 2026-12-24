@@ -68,6 +68,12 @@ export type LocationRow = {
   is_safe_zone: boolean | null;
 };
 
+export type MoveRequest = {
+  request_id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'completed';
+  to_location_id: number;
+};
+
 export type AssetCondition =
   | 'Good'
   | 'Needs Maintenance'

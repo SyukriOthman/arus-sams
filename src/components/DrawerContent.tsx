@@ -18,6 +18,8 @@ type NavItem = {
   icon: keyof typeof Ionicons.glyphMap;
   roles: Role[];
   requiresActiveEmergency?: boolean;
+  /** Roles that only see the item while an evacuation is active. */
+  emergencyOnlyRoles?: Role[];
 };
 
 // Mobile subset of the PWA Sidebar NAV_ITEMS (Sarawak_Refactoring), in the same order.
@@ -30,6 +32,15 @@ export const NAV_ITEMS: NavItem[] = [
     icon: 'warning-outline',
     roles: ['headmaster', 'asset_teacher', 'standard_teacher'],
     requiresActiveEmergency: true,
+  },
+  // New in the mobile app: scan a room, then the assets moved into it. Standard Teachers may only
+  // move assets during a flood.
+  {
+    route: 'move',
+    label: 'Move Assets',
+    icon: 'swap-horizontal-outline',
+    roles: ['headmaster', 'asset_teacher', 'standard_teacher'],
+    emergencyOnlyRoles: ['standard_teacher'],
   },
   { route: 'assets', label: 'Master Asset List', icon: 'archive-outline', roles: ['headmaster', 'asset_teacher', 'standard_teacher'] },
   { route: 'audit', label: 'QR Audit Input', icon: 'qr-code-outline', roles: ['headmaster', 'asset_teacher'] },
@@ -45,7 +56,12 @@ export default function DrawerContent({ hasActiveEmergency, ...props }: DrawerCo
   const current = props.state.routes[props.state.index]?.name;
   const go = (route: string) => props.navigation.navigate(route);
 
-  const visible = NAV_ITEMS.filter((i) => role && i.roles.includes(role) && (!i.requiresActiveEmergency || hasActiveEmergency));
+  const visible = NAV_ITEMS.filter(
+    (i) =>
+      role &&
+      i.roles.includes(role) &&
+      (hasActiveEmergency || (!i.requiresActiveEmergency && !i.emergencyOnlyRoles?.includes(role))),
+  );
 
   return (
     <View style={styles.container}>

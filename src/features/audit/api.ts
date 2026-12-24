@@ -1,6 +1,7 @@
 import { File } from 'expo-file-system';
 import { supabase } from '@/lib/supabase';
 import { buildLocationPaths, localDateString, localTimeString } from '@/lib/format';
+import { isRoomQr } from '@/features/move/roomQr';
 import type { AssetCondition, Staff, UsageStatus } from '@/types/database';
 import { STATUS_AFTER_AUDIT } from './constants';
 
@@ -25,6 +26,7 @@ export type RecentAudit = {
 
 /** Port of lookupAsset in PWA MobileAudit.jsx. */
 export async function lookupAssetByQr(qrValue: string): Promise<{ asset: AuditAsset; locationPath: string }> {
+  if (isRoomQr(qrValue)) throw new Error('This is a room QR code. Scan the QR code on the asset instead.');
   const { data: found, error } = await supabase
     .from('assets')
     .select('asset_id, asset_name, registration_no, qr_code_id, category, status, csp_height, location_id, school_id')

@@ -47,17 +47,27 @@ function ScannerOverlay({ scanning }: { scanning: boolean }) {
   );
 }
 
+// Continuous mode: the same code is ignored for this long, so one label is not read twice.
+const REPEAT_MS = 3000;
+
 /**
  * Native replacement for the html5-qrcode camera in the PWA (report Section 2.6.6).
  * Calls onScanned once per scan with the decoded QR text, trimmed and upper-cased.
+ * With `continuous`, the camera keeps scanning after each code and pauses while `busy`.
  */
 export default function QrScanner({
   active,
+  continuous = false,
+  busy = false,
+  hint = 'Hold QR code steady within the brackets',
   onScanned,
   onStop,
   onTypeInstead,
 }: {
   active: boolean;
+  continuous?: boolean;
+  busy?: boolean;
+  hint?: string;
   onScanned: (value: string) => void;
   onStop: () => void;
   onTypeInstead: () => void;
@@ -65,6 +75,7 @@ export default function QrScanner({
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const lockRef = useRef(false);
+  const lastRef = useRef({ value: '', at: 0 });
 
   useEffect(() => {
     if (active) lockRef.current = false;
@@ -72,9 +83,21 @@ export default function QrScanner({
   }, [active]);
 
   const handleScan = (result: BarcodeScanningResult) => {
-    if (lockRef.current || !result.data) return;
+    if (!result.data) return;
+    const value = result.data.trim().toUpperCase();
+    if (continuous) {
+      const now = Date.now();
+      const repeat = value === lastRef.current.value && now - lastRef.current.at < REPEAT_MS;
+      // A label that stays in view keeps refreshing the time, so it is only read once.
+      if (repeat) lastRef.current.at = now;
+      if (repeat || busy) return;
+      lastRef.current = { value, at: now };
+      onScanned(value);
+      return;
+    }
+    if (lockRef.current) return;
     lockRef.current = true;
-    onScanned(result.data.trim().toUpperCase());
+    onScanned(value);
   };
 
   if (!permission) return <View style={styles.placeholder} />;
@@ -119,13 +142,13 @@ export default function QrScanner({
         <View style={styles.statusBar}>
           <View style={[styles.statusPill, { backgroundColor: ready ? colors.teal500 : 'rgba(30,41,59,0.85)' }]}>
             <Text style={[styles.statusText, { color: ready ? colors.white : colors.slate300 }]}>
-              {ready ? '● Scanning…' : 'Starting…'}
+              {busy ? 'Saving…' : ready ? '● Scanning…' : 'Starting…'}
             </Text>
           </View>
           <Button title="Stop" variant="outline" compact onPress={onStop} style={styles.stopBtn} />
         </View>
       </View>
-      <Text style={styles.hint}>{ready ? 'Hold QR code steady within the brackets' : 'Camera starting…'}</Text>
+      <Text style={styles.hint}>{ready ? hint : 'Camera starting…'}</Text>
     </View>
   );
 }
