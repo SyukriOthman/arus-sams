@@ -85,16 +85,61 @@ const NAV_ITEMS = [
   },
 ];
 
+function readCachedEmergencyStatus(schoolId) {
+  if (!schoolId || typeof window === "undefined") {
+    return { active: false, isDraft: false };
+  }
+
+  try {
+    const raw = window.localStorage.getItem(
+      `arus_sams_evacuation_cache_${schoolId}`
+    );
+    if (!raw) return { active: false, isDraft: false };
+
+    const parsed = JSON.parse(raw);
+    const orders = Array.isArray(parsed?.orders) ? parsed.orders : [];
+    const hasActiveOrders = orders.some((o) =>
+      ["pending", "in_progress"].includes(o?.status)
+    );
+    const isDraft =
+      Boolean(parsed?.isOfflineDraft) ||
+      orders.some((o) => Boolean(o?.is_offline_draft));
+
+    return {
+      active: hasActiveOrders,
+      isDraft: hasActiveOrders && isDraft,
+    };
+  } catch {
+    return { active: false, isDraft: false };
+  }
+}
+
 // Pure async helper outside component (prevents ESLint set-state-in-effect warnings)
 async function fetchActiveEmergencyStatus(schoolId) {
-  const { count, error } = await supabase
-    .from("evacuation_orders")
-    .select("*", { count: "exact", head: true })
-    .eq("school_id", schoolId)
-    .in("status", ["pending", "in_progress"]);
+  const cached = readCachedEmergencyStatus(schoolId);
 
-  if (error) return false;
-  return (count ?? 0) > 0;
+  // Skip the network check while offline so we don't spam ERR_INTERNET_DISCONNECTED
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return cached;
+  }
+
+  // If a local draft is currently waiting to be reconciled, keep showing it as a draft
+  if (cached.isDraft) {
+    return cached;
+  }
+
+  try {
+    const { count, error } = await supabase
+      .from("evacuation_orders")
+      .select("*", { count: "exact", head: true })
+      .eq("school_id", schoolId)
+      .in("status", ["pending", "in_progress"]);
+
+    if (error) return cached;
+    return { active: (count ?? 0) > 0, isDraft: false };
+  } catch {
+    return cached;
+  }
 }
 
 export default function Sidebar({
@@ -109,21 +154,27 @@ export default function Sidebar({
 }) {
   const role = session?.role || userRole || "";
   const activeSchoolId = schoolId || session?.school_id;
-  const [hasActiveEmergency, setHasActiveEmergency] = useState(false);
+  const [emergencyState, setEmergencyState] = useState({
+    active: false,
+    isDraft: false,
+  });
 
   useEffect(() => {
     if (!activeSchoolId) return;
     let ignore = false;
 
     const refreshStatus = () => {
-      fetchActiveEmergencyStatus(activeSchoolId).then((isActive) => {
-        if (!ignore) setHasActiveEmergency(isActive);
+      fetchActiveEmergencyStatus(activeSchoolId).then((nextState) => {
+        if (!ignore) setEmergencyState(nextState);
       });
     };
 
     refreshStatus();
 
     window.addEventListener("evacuation_generated", refreshStatus);
+    window.addEventListener("online", refreshStatus);
+    window.addEventListener("offline", refreshStatus);
+    window.addEventListener("storage", refreshStatus);
 
     const channel = supabase
       .channel(`emergency-status-${activeSchoolId}`)
@@ -144,6 +195,9 @@ export default function Sidebar({
     return () => {
       ignore = true;
       window.removeEventListener("evacuation_generated", refreshStatus);
+      window.removeEventListener("online", refreshStatus);
+      window.removeEventListener("offline", refreshStatus);
+      window.removeEventListener("storage", refreshStatus);
       supabase.removeChannel(channel);
     };
   }, [activeSchoolId]);
@@ -151,7 +205,7 @@ export default function Sidebar({
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     const hasRole = item.allowedRoles.includes(role);
     if (!hasRole) return false;
-    if (item.requiresActiveEmergency && !hasActiveEmergency) return false;
+    if (item.requiresActiveEmergency && !emergencyState.active) return false;
     return true;
   });
 
@@ -235,6 +289,7 @@ export default function Sidebar({
             {visibleNavItems.map((item) => {
               const isActive = currentTab === item.id;
               const isEmergency = item.requiresActiveEmergency;
+              const isDraftEmergency = isEmergency && emergencyState.isDraft;
 
               return (
                 <div
@@ -248,9 +303,13 @@ export default function Sidebar({
                     onClick={() => handleNavClick(item.id)}
                     className={`flex items-center justify-between w-full text-left px-4 py-3 rounded-xl text-sm transition-all cursor-pointer ${
                       isActive
-                        ? isEmergency
+                        ? isDraftEmergency
+                          ? "bg-amber-600 font-bold text-white shadow-md shadow-amber-600/25"
+                          : isEmergency
                           ? "bg-red-600 font-bold text-white shadow-md shadow-red-600/25"
                           : "bg-gradient-to-r from-teal-600 to-emerald-600 font-bold text-white shadow-md shadow-teal-900/30"
+                        : isDraftEmergency
+                        ? "bg-amber-950/50 text-amber-300 hover:bg-amber-900/60 border border-amber-700/50 font-semibold"
                         : isEmergency
                         ? "bg-red-950/50 text-red-300 hover:bg-red-900/60 border border-red-800/50 font-semibold"
                         : "text-slate-300 hover:bg-slate-800/80 hover:text-white font-medium"
@@ -262,6 +321,8 @@ export default function Sidebar({
                           isEmergency
                             ? isActive
                               ? "text-white animate-pulse"
+                              : isDraftEmergency
+                              ? "text-amber-400 animate-pulse"
                               : "text-red-400 animate-pulse"
                             : isActive
                             ? "text-white"
@@ -271,8 +332,14 @@ export default function Sidebar({
                       <span>{item.label}</span>
                     </span>
                     {isEmergency && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider bg-red-600 text-white px-2 py-0.5 rounded-full border border-red-400/40">
-                        Live
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider text-white px-2 py-0.5 rounded-full border ${
+                          isDraftEmergency
+                            ? "bg-amber-600 border-amber-400/40"
+                            : "bg-red-600 border-red-400/40"
+                        }`}
+                      >
+                        {isDraftEmergency ? "Draft" : "Live"}
                       </span>
                     )}
                   </button>

@@ -35,23 +35,33 @@ function readSnapshot(schoolId) {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.orders)) return null;
+    const hasDraftOrders = parsed.orders.some((o) => o?.is_offline_draft);
     return {
       orders: parsed.orders,
       locationMap: parsed.locationMap || {},
       cachedAt: parsed.cachedAt || null,
+      isOfflineDraft: Boolean(parsed.isOfflineDraft) || hasDraftOrders,
     };
   } catch {
     return null;
   }
 }
 
-function writeSnapshot(schoolId, orders, locationMap) {
-  if (!schoolId || typeof window === "undefined") return;
+function writeSnapshot(schoolId, orders, locationMap, isOfflineDraft = false) {
+  if (!schoolId || typeof window === "undefined") return null;
   try {
     const cachedAt = new Date().toISOString();
+    const draftFlag =
+      Boolean(isOfflineDraft) ||
+      (Array.isArray(orders) && orders.some((o) => o?.is_offline_draft));
     window.localStorage.setItem(
       getCacheKey(schoolId),
-      JSON.stringify({ orders, locationMap, cachedAt }),
+      JSON.stringify({
+        orders,
+        locationMap,
+        cachedAt,
+        isOfflineDraft: draftFlag,
+      }),
     );
     return cachedAt;
   } catch {
@@ -214,6 +224,8 @@ export default function EvacuationTracker({
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
   const [isUsingCache, setIsUsingCache] = useState(false);
+  const [isOfflineDraft, setIsOfflineDraft] = useState(false);
+  const [isReconciling, setIsReconciling] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [pendingQueueCount, setPendingQueueCount] = useState(
     () => readOutbox(schoolId).length,
@@ -228,7 +240,7 @@ export default function EvacuationTracker({
   const canCommandEvacuation = COMMAND_ROLES.includes(userRole.toLowerCase());
   const staffDisplayName = currentUserName?.trim() || "Staff Member";
 
-  // Replay any offline-queued status updates when connection returns
+  // Replay any offline-queued status updates for real server orders when connection returns
   const flushOutbox = useCallback(async () => {
     if (!schoolId || (typeof navigator !== "undefined" && !navigator.onLine)) {
       return;
@@ -240,6 +252,11 @@ export default function EvacuationTracker({
 
     const remaining = [];
     for (const item of queue) {
+      if (String(item.orderId).startsWith("draft-")) {
+        // Draft IDs do not exist in Supabase yet; preserve until Reconnect to Server
+        remaining.push(item);
+        continue;
+      }
       try {
         const { error } = await supabase
           .from("evacuation_orders")
@@ -272,23 +289,40 @@ export default function EvacuationTracker({
       setOrders(cached.orders);
       setLocationMap(cached.locationMap);
       setLastSyncedAt(cached.cachedAt);
+      setIsOfflineDraft(Boolean(cached.isOfflineDraft));
     }
 
     try {
       await flushOutbox();
       const { orders: waveOrders, locationMap: locLookup } =
         await loadEvacuationOrdersData(schoolId);
+
+      const currentCached = readSnapshot(schoolId);
+      if (
+        (currentCached?.isOfflineDraft || isOfflineDraft) &&
+        waveOrders.length === 0
+      ) {
+        setIsOfflineDraft(true);
+        setIsUsingCache(true);
+        setActionError(
+          "Local draft preserved — click 'Reconnect to Server' to push it to Supabase.",
+        );
+        return;
+      }
+
       setLocationMap(locLookup);
       setOrders(waveOrders);
-      const savedAt = writeSnapshot(schoolId, waveOrders, locLookup);
+      const savedAt = writeSnapshot(schoolId, waveOrders, locLookup, false);
       setLastSyncedAt(savedAt || new Date().toISOString());
       setIsUsingCache(false);
+      setIsOfflineDraft(false);
     } catch (error) {
       console.error("Error fetching evacuation orders:", error.message);
       if (cached) {
         setOrders(cached.orders);
         setLocationMap(cached.locationMap);
         setLastSyncedAt(cached.cachedAt);
+        setIsOfflineDraft(Boolean(cached.isOfflineDraft));
         setIsUsingCache(true);
         setActionError(
           "Offline or unreachable — showing the last cached evacuation wave.",
@@ -301,7 +335,7 @@ export default function EvacuationTracker({
     } finally {
       setLoading(false);
     }
-  }, [schoolId, orders.length, flushOutbox]);
+  }, [schoolId, orders.length, flushOutbox, isOfflineDraft]);
 
   // Browser online/offline listeners
   useEffect(() => {
@@ -309,6 +343,15 @@ export default function EvacuationTracker({
 
     const handleOnline = () => {
       setIsOnline(true);
+      const cached = readSnapshot(schoolId);
+      if (cached?.isOfflineDraft) {
+        setIsOfflineDraft(true);
+        setIsUsingCache(true);
+        setActionError(
+          "Back online — click 'Reconnect to Server' to publish your local draft and preserve offline statuses.",
+        );
+        return;
+      }
       flushOutbox().then(() => fetchOrders());
     };
     const handleOffline = () => {
@@ -323,7 +366,7 @@ export default function EvacuationTracker({
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [flushOutbox, fetchOrders]);
+  }, [schoolId, flushOutbox, fetchOrders]);
 
   // Initial load (with instant cache hydration) + Supabase Realtime subscription
   useEffect(() => {
@@ -343,6 +386,7 @@ export default function EvacuationTracker({
             Object.keys(prev).length > 0 ? prev : cached.locationMap,
           );
           setLastSyncedAt((prev) => prev || cached.cachedAt);
+          setIsOfflineDraft(Boolean(cached.isOfflineDraft));
         }
         if (offlineNow) {
           setIsOnline(false);
@@ -357,11 +401,24 @@ export default function EvacuationTracker({
         const { orders: waveOrders, locationMap: locLookup } =
           await loadEvacuationOrdersData(schoolId);
         if (ignore) return;
+
+        const currentCached = readSnapshot(schoolId);
+        if (currentCached?.isOfflineDraft && waveOrders.length === 0) {
+          setIsOfflineDraft(true);
+          setIsUsingCache(true);
+          setIsOnline(true);
+          setActionError(
+            "Local draft preserved — click 'Reconnect to Server' to push it to Supabase.",
+          );
+          return;
+        }
+
         setLocationMap(locLookup);
         setOrders(waveOrders);
-        const savedAt = writeSnapshot(schoolId, waveOrders, locLookup);
+        const savedAt = writeSnapshot(schoolId, waveOrders, locLookup, false);
         setLastSyncedAt(savedAt || new Date().toISOString());
         setIsUsingCache(false);
+        setIsOfflineDraft(false);
         setIsOnline(true);
         setActionError(null);
       } catch (error) {
@@ -372,6 +429,7 @@ export default function EvacuationTracker({
           setOrders(fallback.orders);
           setLocationMap(fallback.locationMap);
           setLastSyncedAt(fallback.cachedAt);
+          setIsOfflineDraft(Boolean(fallback.isOfflineDraft));
           setIsUsingCache(true);
           setActionError(
             "Offline or unreachable — showing the last cached evacuation wave.",
@@ -423,6 +481,8 @@ export default function EvacuationTracker({
 
     const assignedName = nextStatus === "pending" ? null : staffDisplayName;
     const updatedAt = new Date().toISOString();
+    const matchedOrder = orders.find((o) => o.order_id === orderId);
+    const assetId = matchedOrder?.asset_id ?? null;
 
     const applyLocalUpdate = (currentOrders) => {
       const updated = currentOrders.map((order) =>
@@ -435,13 +495,16 @@ export default function EvacuationTracker({
             }
           : order,
       );
-      writeSnapshot(schoolId, updated, locationMap);
+      writeSnapshot(schoolId, updated, locationMap, isOfflineDraft);
       return updated;
     };
 
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (
+      (typeof navigator !== "undefined" && !navigator.onLine) ||
+      String(orderId).startsWith("draft-")
+    ) {
       const queue = readOutbox(schoolId).filter((q) => q.orderId !== orderId);
-      queue.push({ orderId, nextStatus, assignedName, updatedAt });
+      queue.push({ orderId, assetId, nextStatus, assignedName, updatedAt });
       writeOutbox(schoolId, queue);
       setPendingQueueCount(queue.length);
       setIsUsingCache(true);
@@ -466,7 +529,7 @@ export default function EvacuationTracker({
     } catch (error) {
       console.error("Error updating evacuation order:", error.message);
       const queue = readOutbox(schoolId).filter((q) => q.orderId !== orderId);
-      queue.push({ orderId, nextStatus, assignedName, updatedAt });
+      queue.push({ orderId, assetId, nextStatus, assignedName, updatedAt });
       writeOutbox(schoolId, queue);
       setPendingQueueCount(queue.length);
       setIsUsingCache(true);
@@ -504,6 +567,114 @@ export default function EvacuationTracker({
       setActionError(`Failed to stand down evacuation: ${error.message}`);
     } finally {
       setIsStandingDown(false);
+    }
+  };
+
+  const handleReconcileWithServer = async () => {
+    if (!schoolId || !isOnline || isReconciling) return;
+    setIsReconciling(true);
+    setActionError(null);
+
+    try {
+      // 1. Preserve offline in_progress / evacuated choices by asset_id
+      const preservedByAsset = new Map();
+      orders.forEach((order) => {
+        if (
+          order.asset_id &&
+          ["in_progress", "evacuated"].includes(order.status)
+        ) {
+          preservedByAsset.set(order.asset_id, {
+            status: order.status,
+            handled_by_name: order.handled_by_name || staffDisplayName,
+            updated_at: order.updated_at || new Date().toISOString(),
+          });
+        }
+      });
+
+      const currentOutbox = readOutbox(schoolId);
+      currentOutbox.forEach((item) => {
+        const matchedOrder = orders.find((o) => o.order_id === item.orderId);
+        const assetId = item.assetId || matchedOrder?.asset_id;
+        if (assetId && ["in_progress", "evacuated"].includes(item.nextStatus)) {
+          preservedByAsset.set(assetId, {
+            status: item.nextStatus,
+            handled_by_name: item.assignedName || staffDisplayName,
+            updated_at: item.updatedAt || new Date().toISOString(),
+          });
+        }
+      });
+
+      // 2. Generate authoritative server wave via Postgres RPC
+      const { error: rpcError } = await supabase.rpc(
+        "generate_evacuation_plan",
+        { p_school_id: schoolId },
+      );
+      if (rpcError) throw rpcError;
+
+      // 3. Reload authoritative wave
+      const { orders: serverOrders, locationMap: locLookup } =
+        await loadEvacuationOrdersData(schoolId);
+
+      // 4. Re-apply preserved statuses to matching asset_ids
+      let mergedOrders = serverOrders;
+      const remainingOutbox = currentOutbox.filter((item) => {
+        const matchedOrder = orders.find((o) => o.order_id === item.orderId);
+        const assetId = item.assetId || matchedOrder?.asset_id;
+        return !assetId || !preservedByAsset.has(assetId);
+      });
+
+      if (preservedByAsset.size > 0) {
+        mergedOrders = await Promise.all(
+          serverOrders.map(async (order) => {
+            const saved = preservedByAsset.get(order.asset_id);
+            if (!saved) return order;
+
+            const { error: updateError } = await supabase
+              .from("evacuation_orders")
+              .update({
+                status: saved.status,
+                handled_by_name: saved.handled_by_name,
+                updated_at: saved.updated_at,
+              })
+              .eq("order_id", order.order_id);
+
+            if (updateError) {
+              remainingOutbox.push({
+                orderId: order.order_id,
+                assetId: order.asset_id,
+                nextStatus: saved.status,
+                assignedName: saved.handled_by_name,
+                updatedAt: saved.updated_at,
+              });
+              return order;
+            }
+
+            return {
+              ...order,
+              status: saved.status,
+              handled_by_name: saved.handled_by_name,
+              updated_at: saved.updated_at,
+            };
+          }),
+        );
+      }
+
+      writeOutbox(schoolId, remainingOutbox);
+      setPendingQueueCount(remainingOutbox.length);
+      setLocationMap(locLookup);
+      setOrders(mergedOrders);
+      const savedAt = writeSnapshot(schoolId, mergedOrders, locLookup, false);
+      setLastSyncedAt(savedAt || new Date().toISOString());
+      setIsUsingCache(false);
+      setIsOfflineDraft(false);
+      window.dispatchEvent(new Event("evacuation_generated"));
+    } catch (error) {
+      console.error("Failed to reconnect evacuation draft:", error);
+      setActionError(
+        `Reconnect failed: ${error.message}. Your local draft is still preserved.`,
+      );
+    } finally {
+      setIsReconciling(false);
     }
   };
 
@@ -608,6 +779,9 @@ export default function EvacuationTracker({
                 Offline Snapshot
               </Badge>
             ) : null}
+            {isOfflineDraft ? (
+              <Badge variant="warning">Local Draft</Badge>
+            ) : null}
           </div>
           <p className="text-sm text-slate-500 mt-1">
             Claim assets as you move them so staff can coordinate across rooms
@@ -616,6 +790,19 @@ export default function EvacuationTracker({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {canCommandEvacuation && isOnline && isOfflineDraft && (
+            <Button
+              variant="primary"
+              onClick={handleReconcileWithServer}
+              disabled={isReconciling}
+            >
+              <ArrowPathIcon
+                className={`w-4 h-4 ${isReconciling ? "animate-spin" : ""}`}
+              />
+              {isReconciling ? "Reconnecting..." : "Reconnect to Server"}
+            </Button>
+          )}
+
           {canCommandEvacuation &&
             remainingActiveCount > 0 &&
             !confirmStandDown && (
@@ -628,13 +815,6 @@ export default function EvacuationTracker({
                 End Evacuation
               </Button>
             )}
-
-          <Button variant="secondary" onClick={fetchOrders} disabled={loading}>
-            <ArrowPathIcon
-              className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-            />
-            {loading ? "Syncing..." : "Sync Now"}
-          </Button>
 
           <Button
             type="button"

@@ -1,5 +1,20 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../../supabaseClient";
+import {
+  generateOfflineEvacuationDraft,
+  writeInventorySnapshot,
+} from "./offlineEvacuationGenerator";
+
+const EVAC_CACHE_PREFIX = "arus_sams_evacuation_cache_";
+const SYNC_POLL_INTERVAL_MS = 2000;
+const SYNC_MAX_ATTEMPTS = 30;
+
+function dispatchEvacuationGenerated(detail = {}) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("evacuation_generated", { detail }),
+  );
+}
 
 // Pure async helper: fetches from Supabase and returns enriched telemetry (no setState inside)
 async function loadSchoolTelemetry(schoolId) {
@@ -11,7 +26,7 @@ async function loadSchoolTelemetry(schoolId) {
 
   if (mapError) throw mapError;
 
-  const enrichedData = await Promise.all(
+  return Promise.all(
     (mappings || []).map(async (mapping) => {
       const station = mapping.stations;
       const { data: waterData } = await supabase
@@ -35,10 +50,8 @@ async function loadSchoolTelemetry(schoolId) {
             })
           : "Never",
       };
-    })
+    }),
   );
-
-  return enrichedData;
 }
 
 export function useFloodDashboard(schoolId) {
@@ -48,19 +61,44 @@ export function useFloodDashboard(schoolId) {
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
   const [evacuationPlan, setEvacuationPlan] = useState([]);
 
+  // Pre-cache assets & locations while online so offline draft generation can run
+  const cacheSchoolInventory = useCallback(async () => {
+    if (!schoolId) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+    try {
+      const [assetsRes, locationsRes] = await Promise.all([
+        supabase.from("assets").select("*").eq("school_id", schoolId),
+        supabase.from("locations").select("*").eq("school_id", schoolId),
+      ]);
+
+      if (!assetsRes.error && !locationsRes.error) {
+        writeInventorySnapshot(schoolId, {
+          assets: assetsRes.data || [],
+          locations: locationsRes.data || [],
+        });
+      }
+    } catch {
+      // Ignore transient network errors during background inventory caching
+    }
+  }, [schoolId]);
+
   // Manual refresh helper for Force Sync or button clicks
   const fetchDashboardData = useCallback(async () => {
     if (!schoolId) return;
     setLoading(true);
     try {
-      const data = await loadSchoolTelemetry(schoolId);
+      const [data] = await Promise.all([
+        loadSchoolTelemetry(schoolId),
+        cacheSchoolInventory(),
+      ]);
       setTelemetry(data);
     } catch (error) {
       console.error("Error fetching telemetry:", error.message);
     } finally {
       setLoading(false);
     }
-  }, [schoolId]);
+  }, [schoolId, cacheSchoolInventory]);
 
   // Initial load on mount / schoolId change (setState only runs inside async callbacks)
   useEffect(() => {
@@ -69,25 +107,24 @@ export function useFloodDashboard(schoolId) {
 
     loadSchoolTelemetry(schoolId)
       .then((data) => {
-        if (!ignore) {
-          setTelemetry(data);
-        }
+        if (!ignore) setTelemetry(data);
       })
       .catch((error) => {
         console.error("Error fetching telemetry:", error.message);
       })
       .finally(() => {
-        if (!ignore) {
-          setLoading(false);
-        }
+        if (!ignore) setLoading(false);
       });
+
+    cacheSchoolInventory();
 
     return () => {
       ignore = true;
     };
-  }, [schoolId]);
+  }, [schoolId, cacheSchoolInventory]);
 
   const handleForceSync = async () => {
+    if (!schoolId) return;
     setIsSyncing(true);
     try {
       const { data: updatedRows, error: updateError } = await supabase
@@ -102,16 +139,17 @@ export function useFloodDashboard(schoolId) {
 
       if (!updatedRows || updatedRows.length === 0) {
         throw new Error(
-          `No school row updated for school_id="${schoolId}". Check RLS UPDATE policy on "schools" or verify schoolId.`
+          `No school row updated for school_id="${schoolId}". Check RLS UPDATE policy on "schools" or verify schoolId.`,
         );
       }
 
       let isPythonDone = false;
       let attempts = 0;
 
-      // Wait up to 60 seconds (30 attempts * 2s) for GitHub Actions runner to finish
-      while (!isPythonDone && attempts < 30) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+      while (!isPythonDone && attempts < SYNC_MAX_ATTEMPTS) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, SYNC_POLL_INTERVAL_MS),
+        );
         const { data } = await supabase
           .from("schools")
           .select("sync_requested")
@@ -127,7 +165,7 @@ export function useFloodDashboard(schoolId) {
       await fetchDashboardData();
     } catch (error) {
       console.error("Manual sync failed:", error);
-      alert("Force Sync failed: " + error.message);
+      alert(`Force Sync failed: ${error.message}`);
     } finally {
       setIsSyncing(false);
     }
@@ -137,26 +175,61 @@ export function useFloodDashboard(schoolId) {
     if (!schoolId) return;
 
     const confirmTrigger = window.confirm(
-      "CRITICAL ACTION: Are you sure you want to trigger the flood evacuation plan? This will immediately notify teachers and assign assets to safe rooms."
+      "CRITICAL ACTION: Are you sure you want to trigger the flood evacuation plan? This will immediately notify teachers and assign assets to safe rooms.",
     );
     if (!confirmTrigger) return;
 
     setIsGeneratingPlan(true);
+    const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
+
+    const saveDraftAndNotify = (reason) => {
+      const draft = generateOfflineEvacuationDraft(schoolId);
+      if (draft.orders.length === 0) {
+        alert(
+          "Offline draft failed: no cached assets found for this school. Load the dashboard online once first.",
+        );
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          `${EVAC_CACHE_PREFIX}${schoolId}`,
+          JSON.stringify({
+            orders: draft.orders,
+            locationMap: draft.locationMap,
+            cachedAt: draft.generatedAt,
+            isOfflineDraft: true,
+          }),
+        );
+      }
+
+      setEvacuationPlan(draft.orders);
+      dispatchEvacuationGenerated({ schoolId, offlineDraft: true });
+      alert(
+        `Offline Draft generated (${draft.orders.length} assets). ${reason} Reconcile with Supabase once online.`,
+      );
+    };
+
     try {
+      if (offlineNow) {
+        saveDraftAndNotify("No internet connection detected.");
+        return;
+      }
+
       const { data, error } = await supabase.rpc("generate_evacuation_plan", {
         p_school_id: schoolId,
       });
       if (error) throw error;
 
       setEvacuationPlan(data || []);
+      dispatchEvacuationGenerated({ schoolId, offlineDraft: false });
+      cacheSchoolInventory();
       alert(
-        "Evacuation Plan generated successfully! Ground staff can now view their tasks."
+        "Evacuation Plan generated successfully! Ground staff can now view their tasks.",
       );
-
-      window.dispatchEvent(new Event("evacuation_generated"));
     } catch (error) {
       console.error("Failed to generate evacuation plan:", error);
-      alert("Failed to generate plan: " + error.message);
+      saveDraftAndNotify("RPC unavailable; using cached inventory.");
     } finally {
       setIsGeneratingPlan(false);
     }
