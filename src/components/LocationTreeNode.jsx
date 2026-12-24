@@ -17,6 +17,7 @@ import {
   PencilSquareIcon,
   ExclamationTriangleIcon,
   CubeIcon,
+  QrCodeIcon,
 } from '@heroicons/react/24/outline'
 
 const TYPE_VARIANTS = {
@@ -54,6 +55,7 @@ export default function LocationTreeNode({
   onReload,
   onAddChild,
   onEditNode,
+  onPrintQr,
   canEdit,
 }) {
   const [expanded, setExpanded] = useState(true)
@@ -215,6 +217,17 @@ export default function LocationTreeNode({
                   </Button>
                 )}
 
+                {isRoom && onPrintQr && (
+                  <Button
+                    onClick={() => onPrintQr([node])}
+                    variant="secondary"
+                    className="h-8 px-3 text-[11px] font-bold"
+                  >
+                    <QrCodeIcon className="w-3.5 h-3.5" />
+                    Print QR
+                  </Button>
+                )}
+
                 <Button
                   onClick={() => onEditNode(node)}
                   variant="secondary"
@@ -250,6 +263,7 @@ export default function LocationTreeNode({
               onReload={onReload}
               onAddChild={onAddChild}
               onEditNode={onEditNode}
+              onPrintQr={onPrintQr}
               canEdit={canEdit}
             />
           ))}

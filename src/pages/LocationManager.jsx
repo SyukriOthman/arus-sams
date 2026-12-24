@@ -9,6 +9,7 @@ import {
   SAFE_ZONE_THRESHOLD_CM,
 } from '../hooks/useLocations';
 import LocationTreeNode from '../components/LocationTreeNode';
+import { printRoomQrLabels } from '../utils/roomQr';
 
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -26,6 +27,7 @@ import {
   ExclamationTriangleIcon,
   MagnifyingGlassIcon,
   ShieldCheckIcon,
+  QrCodeIcon,
 } from '@heroicons/react/24/outline';
 
 // ── Sub-component: School Selection View (Superadmin) ────────────────────────
@@ -355,6 +357,7 @@ export default function LocationManager({ user, schoolId }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [riskFilter, setRiskFilter] = useState('ALL');
   const [autoDetecting, setAutoDetecting] = useState(false);
+  const [printingQr, setPrintingQr] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
 
   // Add / Edit modal state
@@ -554,6 +557,18 @@ export default function LocationManager({ user, schoolId }) {
     }
   };
 
+  // Room QR labels: staff scan the room first, then the assets moved into it (mobile app)
+  const handlePrintRoomQr = async rooms => {
+    setPrintingQr(true);
+    try {
+      await printRoomQrLabels(supabase, effectiveSchoolId, rooms, locations);
+    } catch (err) {
+      alert('Room QR printing failed: ' + err.message);
+    } finally {
+      setPrintingQr(false);
+    }
+  };
+
   // Infrastructure readiness metrics
   const stats = useMemo(() => {
     const blocks = locations.filter(l => l.location_type === 'block').length;
@@ -668,6 +683,20 @@ export default function LocationManager({ user, schoolId }) {
                 </Button>
               )}
 
+              {stats.totalRooms > 0 && (
+                <Button
+                  onClick={() =>
+                    handlePrintRoomQr(locations.filter(l => l.location_type === 'room'))
+                  }
+                  disabled={printingQr}
+                  variant="secondary"
+                  className="whitespace-nowrap"
+                >
+                  <QrCodeIcon className="w-4 h-4 text-teal-600" />
+                  {printingQr ? 'Preparing...' : 'Print Room QRs'}
+                </Button>
+              )}
+
               <Button
                 onClick={handleAddBlock}
                 variant="primary"
@@ -762,6 +791,7 @@ export default function LocationManager({ user, schoolId }) {
               onReload={reload}
               onAddChild={handleAddChild}
               onEditNode={handleEditNode}
+              onPrintQr={handlePrintRoomQr}
               canEdit={canEdit}
             />
           ))}
