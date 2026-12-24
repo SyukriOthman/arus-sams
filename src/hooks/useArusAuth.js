@@ -1,46 +1,60 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
 
+function readSavedDemoSession() {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = window.localStorage.getItem("demo_session");
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeRole(userData) {
+  if (!userData?.role) return null;
+  return userData.role.toLowerCase().trim();
+}
+
+function getDefaultTabForRole(roleStr) {
+  if (roleStr === "superadmin") return "super-dashboard";
+  if (roleStr === "headmaster" || roleStr === "asset_teacher") return "asset-master-list";
+  if (roleStr === "standard_teacher") return "school";
+  return "web-audit";
+}
+
 export function useArusAuth(setCurrentTab) {
-  const [session, setSession] = useState(null);
-  const [userRole, setUserRole] = useState(null);
-  const [userSchoolId, setUserSchoolId] = useState(null);
+  const [initialSession] = useState(() => readSavedDemoSession());
+  const [session, setSession] = useState(initialSession);
+  const [userRole, setUserRole] = useState(() => normalizeRole(initialSession));
+  const [userSchoolId, setUserSchoolId] = useState(() => initialSession?.school_id ?? null);
   const [isCritical, setIsCritical] = useState(false);
 
   const handleDemoLogin = (userData) => {
     setSession(userData);
     localStorage.setItem("demo_session", JSON.stringify(userData));
 
-    const roleStr = userData.role.toLowerCase().trim();
+    const roleStr = normalizeRole(userData);
     setUserRole(roleStr);
-    setUserSchoolId(userData.school_id);
+    setUserSchoolId(userData.school_id ?? null);
 
-    if (roleStr === "superadmin") setCurrentTab("super-dashboard");
-    else if (roleStr === "headmaster" || roleStr === "asset_teacher") setCurrentTab("asset-master-list");
-    else if (roleStr === "standard_teacher") setCurrentTab("school");
-    else setCurrentTab("mobile-audit");
+    setCurrentTab(getDefaultTabForRole(roleStr));
   };
 
   useEffect(() => {
-    const savedSession = localStorage.getItem("demo_session");
-    if (savedSession) {
-      handleDemoLogin(JSON.parse(savedSession));
-    }
-
     const telemetryChannel = supabase
       .channel("public:water_data")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "water_data" },
-        (payload) => setIsCritical(payload.new.is_critical) 
+        (payload) => setIsCritical(payload.new.is_critical)
       )
       .subscribe();
 
     return () => {
       supabase.removeChannel(telemetryChannel);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); 
+  }, []);
 
   const handleSignOut = () => {
     setSession(null);
@@ -50,9 +64,11 @@ export function useArusAuth(setCurrentTab) {
   };
 
   const handleSessionUpdate = (updatedFields) => {
-    const updatedSession = { ...session, ...updatedFields };
-    setSession(updatedSession);
-    localStorage.setItem("demo_session", JSON.stringify(updatedSession));
+    setSession((prev) => {
+      const updatedSession = { ...prev, ...updatedFields };
+      localStorage.setItem("demo_session", JSON.stringify(updatedSession));
+      return updatedSession;
+    });
   };
 
   return {

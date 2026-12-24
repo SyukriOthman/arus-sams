@@ -65,8 +65,8 @@ const NAV_ITEMS = [
     ],
   },
   {
-    id: "mobile-audit",
-    label: "QR Audit Input",
+    id: "web-audit",
+    label: "Asset Audit",
     icon: QrCodeIcon,
     allowedRoles: ["headmaster", "asset_teacher"],
   },

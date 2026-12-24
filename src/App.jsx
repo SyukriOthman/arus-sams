@@ -50,7 +50,7 @@ function isRecoveryUrl() {
 function App() {
   // Routing UI State
   const [currentTab, setCurrentTab] = useState(() =>
-    isRecoveryUrl() ? "update-password" : "mobile-audit"
+    isRecoveryUrl() ? "update-password" : "web-audit"
   );
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() =>
     isRecoveryUrl()
@@ -167,7 +167,7 @@ function App() {
               navigate={navigate}
             />
           )}
-          {currentTab === "mobile-audit" && <WebAudit user={session} />}
+          {currentTab === "web-audit" && <WebAudit user={session} />}
         </div>
       </div>
     </div>

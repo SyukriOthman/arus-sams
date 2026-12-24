@@ -195,7 +195,7 @@ function QrScannerBox({ onDecoded, onClose, lastScannedCode }) {
   )
 }
 
-export default function MobileAudit({ user }) {
+export default function WebAudit({ user }) {
   const [inputTab, setInputTab] = useState('manual')
   const [manualInput, setManualInput] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
