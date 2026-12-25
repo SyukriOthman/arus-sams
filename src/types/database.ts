@@ -36,6 +36,7 @@ export type AssetStatus =
   | 'Active'
   | 'Audit Requested'
   | 'Disposal Requested'
+  | 'Disposal Approved'
   | 'Under Maintenance'
   | 'Broken'
   | 'Lost'
@@ -54,6 +55,8 @@ export type Asset = {
   /** Set while the asset sits in a safe zone after an evacuation; the room it came from. */
   home_location_id?: number | null;
   criticality_level?: number | null;
+  /** Headmaster's justification, then the Ministry's remarks or rejection reason. */
+  disposal_remarks?: string | null;
   school_id: string;
   created_at?: string;
 };

@@ -14,6 +14,10 @@ export function tabsFor(role: Role | null | undefined): Tab[] {
 export const isOperational = (s?: string | null) => s === 'Active';
 export const isAuditRequested = (s?: string | null) => s === 'Audit Requested';
 export const isDisposalRequested = (s?: string | null) => s === 'Disposal Requested';
+/** Approved by the Ministry; the Headmaster still has to dispose of it (on the web for now). */
+export const isDisposalApproved = (s?: string | null) => s === 'Disposal Approved';
+/** In the disposal process: waiting for the Ministry, or approved but not disposed of yet. */
+export const isDisposalOpen = (s?: string | null) => isDisposalRequested(s) || isDisposalApproved(s);
 export const isPending = (s?: string | null) => isAuditRequested(s) || isDisposalRequested(s);
 export const isInRepair = (s?: string | null) => s === 'Under Maintenance' || s === 'Broken';
 export const isWrittenOff = (s?: string | null) => s === 'Lost' || s === 'Disposed';
@@ -31,7 +35,7 @@ export function matchesTab(asset: Asset, tab: Tab): boolean {
     case 'Request for Audit':
       return isAuditRequested(asset.status);
     case 'Disposal Requests':
-      return isDisposalRequested(asset.status);
+      return isDisposalOpen(asset.status);
     case 'In Repair':
       return isInRepair(asset.status);
     case 'Written Off':
@@ -40,12 +44,12 @@ export function matchesTab(asset: Asset, tab: Tab): boolean {
 }
 
 export function statusVariant(status?: string | null): BadgeVariant {
-  if (isOperational(status)) return 'success';
+  if (isOperational(status) || isDisposalApproved(status)) return 'success';
   if (isPending(status)) return 'brand';
   if (isInRepair(status)) return 'warning';
   if (isWrittenOff(status)) return 'danger';
   return 'neutral';
 }
 
-/** PWA: the Request Disposal action is hidden once disposal is requested or the asset is written off. */
-export const canRequestDisposal = (s?: string | null) => s !== 'Disposal Requested' && s !== 'Disposed' && s !== 'Lost';
+/** PWA: Request Disposal is hidden once disposal is requested or approved, or the asset is written off. */
+export const isEligibleForDisposal = (s?: string | null) => !isDisposalOpen(s) && !isWrittenOff(s);

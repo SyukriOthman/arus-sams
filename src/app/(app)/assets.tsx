@@ -3,13 +3,10 @@ import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Vie
 import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { canApproveDisposal, canEditAssets, canManageQr as canManageQrFor } from '@/features/auth/roles';
+import { canEditAssets, canManageQr as canManageQrFor, canRequestDisposal } from '@/features/auth/roles';
 import {
-  approveDisposal,
   fetchAssetListData,
   generateQrId,
-  rejectDisposal,
-  requestDisposal,
   returnAssetToHome,
   saveGeneratedQr,
   subscribeAssetUpdates,
@@ -18,6 +15,7 @@ import {
 import { matchesTab, tabsFor, type Tab } from '@/features/assets/status';
 import AssetAnalytics from '@/features/assets/AssetAnalytics';
 import AssetCard, { type AssetAction } from '@/features/assets/AssetCard';
+import DisposalRequestModal from '@/features/assets/DisposalRequestModal';
 import QrModal from '@/features/assets/QrModal';
 import QrImageRenderer from '@/features/assets/QrImageRenderer';
 import { printAllLabels } from '@/features/assets/qrPrint';
@@ -39,12 +37,14 @@ const SORTS: { field: SortField; label: string }[] = [
 // Port of PWA features/assets/AssetMasterList.jsx (Sarawak_Refactoring).
 // Kept from the PWA: analytics, role-based status tabs (incl. Evacuated and the Headmaster's
 // Disposal Requests), search, sorting, last usage status, live updates, QR modal, Generate QR,
-// Print All QR, Request Disposal, Approve/Reject Disposal and Return Asset to Home Room.
+// Print All QR, Request Disposal (Headmaster) and Return Asset to Home Room.
+// The Ministry approves or rejects disposals on the web dashboard.
 // Registering, editing and SPPA CSV import stay on the web dashboard (report MFR11).
 export default function AssetsScreen() {
-  const { schoolId, role } = useAuth();
+  const { schoolId, role, staff } = useAuth();
   const canManageQr = canManageQrFor(role);
   const canEdit = canEditAssets(role);
+  const canDispose = canRequestDisposal(role);
   const tabs = useMemo(() => tabsFor(role), [role]);
 
   const [data, setData] = useState<AssetListData | null>(null);
@@ -58,6 +58,7 @@ export default function AssetsScreen() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
+  const [disposalAsset, setDisposalAsset] = useState<Asset | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [pendingQr, setPendingQr] = useState<{ asset: Asset; qrId: string; newNumber: number } | null>(null);
@@ -153,58 +154,36 @@ export default function AssetsScreen() {
     }
   };
 
-  // Confirmation texts and results match the PWA (window.confirm / alert become native dialogs).
-  const runAction = async (asset: Asset, action: AssetAction) => {
+  const homePathOf = (asset: Asset) =>
+    asset.home_location_id != null ? (data?.locationPaths[asset.home_location_id] ?? null) : null;
+
+  const runReturnHome = async (asset: Asset) => {
     setBusyAssetId(asset.asset_id);
     try {
-      if (action === 'requestDisposal') {
-        await requestDisposal(asset.asset_id);
-        Alert.alert('Disposal requested', `Disposal requested for ${asset.asset_name}.`);
-      } else if (action === 'approveDisposal') {
-        await approveDisposal(asset.asset_id);
-        Alert.alert('Disposal approved', `Disposal approved for ${asset.asset_name}.`);
-      } else if (action === 'rejectDisposal') {
-        await rejectDisposal(asset.asset_id);
-        Alert.alert('Disposal rejected', `Disposal rejected for ${asset.asset_name}.`);
-      } else {
-        await returnAssetToHome(asset);
-        showToast(`${asset.asset_name} returned to ${homePathOf(asset) || 'its original room'}`);
-      }
+      await returnAssetToHome(asset);
+      showToast(`${asset.asset_name} returned to ${homePathOf(asset) || 'its original room'}`);
       await load();
     } catch (e) {
-      const what =
-        action === 'requestDisposal'
-          ? 'Failed to request disposal'
-          : action === 'approveDisposal'
-            ? 'Failed to approve disposal'
-            : action === 'rejectDisposal'
-              ? 'Failed to reject disposal'
-              : 'Failed to restore asset location';
-      Alert.alert(what, (e as Error).message);
+      Alert.alert('Failed to restore asset location', (e as Error).message);
     } finally {
       setBusyAssetId(null);
     }
   };
 
-  const homePathOf = (asset: Asset) =>
-    asset.home_location_id != null ? (data?.locationPaths[asset.home_location_id] ?? null) : null;
-
+  // Confirmation text matches the PWA (window.confirm becomes a native dialog).
   const handleAction = (asset: Asset, action: AssetAction) => {
-    const confirmText: Record<AssetAction, [string, string, string]> = {
-      requestDisposal: ['Request Disposal', `Are you sure you want to request disposal for ${asset.asset_name}?`, 'Request'],
-      approveDisposal: ['Approve Disposal', `Approve disposal for ${asset.asset_name}? This will permanently mark it as Disposed.`, 'Approve'],
-      rejectDisposal: ['Reject Disposal', `Reject disposal request for ${asset.asset_name}? This will return it to Active status.`, 'Reject'],
-      returnHome: [
-        'Return Asset to Home Room',
-        `Confirm that ${asset.asset_name} has been physically returned to ${homePathOf(asset) || 'its original room'}?`,
-        'Confirm',
+    if (action === 'requestDisposal') {
+      setDisposalAsset(asset);
+      return;
+    }
+    Alert.alert(
+      'Return Asset to Home Room',
+      `Confirm that ${asset.asset_name} has been physically returned to ${homePathOf(asset) || 'its original room'}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm', onPress: () => runReturnHome(asset) },
       ],
-    };
-    const [title, message, ok] = confirmText[action];
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: ok, style: action === 'approveDisposal' || action === 'requestDisposal' ? 'destructive' : 'default', onPress: () => runAction(asset, action) },
-    ]);
+    );
   };
 
   const handlePrintAll = async () => {
@@ -319,7 +298,7 @@ export default function AssetsScreen() {
             homePath={homePathOf(item)}
             usage={data?.lastUsage[item.asset_id]}
             canEdit={canEdit}
-            disposalReview={tab === 'Disposal Requests' && canApproveDisposal(role)}
+            canDispose={canDispose}
             generating={pendingQr?.asset.asset_id === item.asset_id}
             busy={busyAssetId === item.asset_id}
             onOpenQr={setQrAsset}
@@ -335,6 +314,20 @@ export default function AssetsScreen() {
           locationPath={(qrAsset.location_id != null && data?.locationPaths[qrAsset.location_id]) || 'Unassigned'}
           schoolName={data?.schoolName ?? ''}
           onClose={() => setQrAsset(null)}
+        />
+      ) : null}
+
+      {disposalAsset && canDispose && schoolId && staff ? (
+        <DisposalRequestModal
+          asset={disposalAsset}
+          schoolId={schoolId}
+          userId={staff.id}
+          onClose={() => setDisposalAsset(null)}
+          onSubmitted={() => {
+            showToast(`Disposal request sent to the Ministry for ${disposalAsset.asset_name}.`);
+            setDisposalAsset(null);
+            load();
+          }}
         />
       ) : null}
 

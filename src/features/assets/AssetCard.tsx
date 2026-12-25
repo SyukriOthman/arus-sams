@@ -7,21 +7,21 @@ import Button from '@/components/ui/Button';
 import type { Asset } from '@/types/database';
 import { colors, radius } from '@/theme/colors';
 import { MONO } from '@/theme/typography';
-import { canRequestDisposal, statusVariant } from './status';
+import { isDisposalApproved, isDisposalRequested, isEligibleForDisposal, statusVariant } from './status';
 
-export type AssetAction = 'requestDisposal' | 'approveDisposal' | 'rejectDisposal' | 'returnHome';
+export type AssetAction = 'requestDisposal' | 'returnHome';
 
 // One row of the PWA asset table (Sarawak_Refactoring), laid out as a card for phone screens.
-// Row actions follow the PWA: Headmaster approve/reject on the Disposal Requests tab;
-// otherwise Return Home (evacuated assets), QR view / Generate QR and Request Disposal.
-// Edit Asset stays on the web dashboard.
+// Row actions follow the PWA: Return Home (evacuated assets), QR view / Generate QR, and
+// Request Disposal for the Headmaster. The Ministry approves or rejects on the web dashboard.
+// Edit Asset and the final "Dispose Asset" step also stay on the web dashboard.
 function AssetCard({
   asset,
   locationPath,
   homePath,
   usage,
   canEdit,
-  disposalReview,
+  canDispose,
   generating,
   busy,
   onOpenQr,
@@ -34,8 +34,8 @@ function AssetCard({
   usage?: string;
   /** PWA `canEdit` (Headmaster and Asset Teacher). */
   canEdit: boolean;
-  /** Headmaster on the Disposal Requests tab. */
-  disposalReview: boolean;
+  /** Headmaster only: request a disposal and follow its progress. */
+  canDispose: boolean;
   generating: boolean;
   busy: boolean;
   onOpenQr: (asset: Asset) => void;
@@ -64,6 +64,11 @@ function AssetCard({
       </View>
 
       <Text style={styles.name}>{asset.asset_name}</Text>
+      {asset.disposal_remarks && asset.status !== 'Disposed' ? <Text style={styles.remarks}>{asset.disposal_remarks}</Text> : null}
+      {canDispose && isDisposalRequested(asset.status) ? <Badge label="Pending Ministry" variant="alert" icon="time-outline" /> : null}
+      {canDispose && isDisposalApproved(asset.status) ? (
+        <Text style={styles.remarks}>Approved by the Ministry. Finish the disposal on the web dashboard.</Text>
+      ) : null}
 
       <View style={styles.metaRow}>
         <View style={styles.category}>
@@ -98,51 +103,26 @@ function AssetCard({
       )}
 
       {canEdit ? (
-        disposalReview ? (
-          <View style={styles.actions}>
+        <View style={styles.actions}>
+          {evacuated ? (
+            <IconAction icon="return-up-back-outline" color={colors.amber700} label="Return Asset to Home Room" disabled={busy} onPress={() => onAction(asset, 'returnHome')} />
+          ) : null}
+          {asset.qr_code_id ? (
+            <IconAction icon="qr-code-outline" color={colors.teal600} label="View / Print QR Code" onPress={() => onOpenQr(asset)} />
+          ) : (
             <Button
-              title="Approve"
-              icon="checkmark-circle-outline"
+              title={generating ? 'Generating...' : 'Generate QR'}
+              icon="qr-code-outline"
               variant="secondary"
               compact
-              disabled={busy}
-              onPress={() => onAction(asset, 'approveDisposal')}
-              style={{ flex: 1 }}
-              accessibilityLabel="Approve Disposal"
+              loading={generating}
+              onPress={() => onGenerateQr(asset)}
             />
-            <Button
-              title="Reject"
-              icon="close"
-              variant="danger"
-              compact
-              disabled={busy}
-              onPress={() => onAction(asset, 'rejectDisposal')}
-              style={{ flex: 1 }}
-              accessibilityLabel="Reject Disposal"
-            />
-          </View>
-        ) : (
-          <View style={styles.actions}>
-            {evacuated ? (
-              <IconAction icon="return-up-back-outline" color={colors.amber700} label="Return Asset to Home Room" disabled={busy} onPress={() => onAction(asset, 'returnHome')} />
-            ) : null}
-            {asset.qr_code_id ? (
-              <IconAction icon="qr-code-outline" color={colors.teal600} label="View / Print QR Code" onPress={() => onOpenQr(asset)} />
-            ) : (
-              <Button
-                title={generating ? 'Generating...' : 'Generate QR'}
-                icon="qr-code-outline"
-                variant="secondary"
-                compact
-                loading={generating}
-                onPress={() => onGenerateQr(asset)}
-              />
-            )}
-            {canRequestDisposal(asset.status) ? (
-              <IconAction icon="trash-outline" color={colors.red600} label="Request Disposal" disabled={busy} onPress={() => onAction(asset, 'requestDisposal')} />
-            ) : null}
-          </View>
-        )
+          )}
+          {canDispose && isEligibleForDisposal(asset.status) ? (
+            <IconAction icon="trash-outline" color={colors.red600} label="Request Disposal" disabled={busy} onPress={() => onAction(asset, 'requestDisposal')} />
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -194,6 +174,7 @@ const styles = StyleSheet.create({
   qrBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
   qrText: { fontFamily: MONO, fontWeight: '800', color: colors.teal600, fontSize: 14 },
   name: { fontSize: 15, fontWeight: '700', color: colors.slate900 },
+  remarks: { fontSize: 12, color: colors.slate500 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   category: {
     backgroundColor: colors.slate100,

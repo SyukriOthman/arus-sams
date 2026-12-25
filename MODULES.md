@@ -1,8 +1,8 @@
 # Arus-SAMS Mobile: module progress tracker
 
 This app is a React Native (Expo SDK 58 + TypeScript) port of the **mobile screens that already
-exist in the PWA** (`../arus-sams`). It now follows the PWA's **`Sarawak_Refactoring`** branch
-(KaiKentt/arus-sams `128ba6a`); the first port was from `9622da4`. New FYP2 features are listed at the
+exist in the PWA** (`../arus-sams`). It follows the **`Sarawak-Refactoring`** branch of
+`SyukriOthman/arus-sams`, not the old fork; the first port was from `9622da4`. New FYP2 features are listed at the
 bottom and are **not built yet** on purpose.
 
 Update the status column when a module is finished, so a new Claude session (or teammate) can
@@ -54,8 +54,13 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
   removed**, as in the PWA (`AlertBanner.tsx` and `useFloodAlert.ts` deleted).
 - **Master Asset List**: tabs All / Operational / **Evacuated** / **Request for Audit** / **Disposal Requests**
   (Headmaster only) / In Repair / Written Off; live reload on asset updates; Headmaster and Asset Teacher can
-  **Request Disposal** and **Return Asset to Home Room** (evacuated assets show "Temp Safe Zone" and their home
-  room); the Headmaster can **Approve / Reject** on the Disposal Requests tab. Edit and SPPA CSV import stay on the web.
+  **Return Asset to Home Room** (evacuated assets show "Temp Safe Zone" and their home room). Edit and SPPA CSV
+  import stay on the web.
+- **Disposal**: only the Headmaster can **Request Disposal**, with a comment and a photo (`DisposalRequestModal.tsx`).
+  The photo is shrunk to 1024 px wide first, as on the web, because the `disposal-evidence` bucket only takes 512 KB.
+  Only the Ministry approves or rejects, on the web. `Disposal Requested` shows "Pending Ministry"; `Disposal Approved`
+  shows in the Disposal Requests tab and cannot be requested again. The final "Dispose Asset" step stays on the web
+  until disposal scanning is built. Rules are tested in `tests/disposal.test.ts` (`npm test`).
 - **Asset Analytics**: six tiles (Total, Operational, Audit Req, Disposal Req, In Repair, Written Off).
 - **Flood dashboard**: split into `useFloodDashboard`, `DashboardHeader`, `TelemetryCard`; Force Sync now for
   Headmaster **and Asset Teacher**, waits up to 60 s and errors if no school row was updated; new
@@ -93,6 +98,8 @@ School Profile editing, iHYDRO simulator. Superadmin accounts are told to use th
   from its private cache after use (report MNFR16). Photos taken in the app are never saved to the
   shared gallery. The user's own gallery originals are never touched.
 - QR "Download PNG" becomes "Share PNG" (share sheet) and printing uses the phone's print dialog.
+- A disposal request is only saved if the asset's status is still the one on screen, so an old list cannot overwrite
+  a newer status (the PWA does not check).
 - Badge "success" variant now has a style (the PWA used it without defining it).
 
 ### Scraper-dependent code

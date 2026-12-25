@@ -7,7 +7,7 @@ React Native (Expo) mobile app for Arus-SAMS, ported from the mobile screens of 
 - Login and forgot password with the PWA's new look (school staff only; Ministry accounts use the web dashboard)
 - Navy side menu like the PWA, with a red **Evacuation Tasks · LIVE** item while an evacuation is active
 - **Master Asset List**: analytics, status tabs (incl. Evacuated and the Headmaster's Disposal Requests), search,
-  sort, live updates, QR code view, share, print, Generate QR, Print All QR, request / approve / reject disposal,
+  sort, live updates, QR code view, share, print, Generate QR, Print All QR, request disposal (Headmaster),
   return an evacuated asset to its home room
 - **QR Audit Input**: native camera scanner, scan from an image, type the QR ID, audit form with photo, today's audits
 - **Move Assets**: scan the room QR, then each asset, for flood moves and approved normal moves
@@ -52,6 +52,7 @@ Scan the QR code shown in the terminal.
 |---|---|
 | `npx expo start` | Start the dev server |
 | `npm run typecheck` | TypeScript check |
+| `npm test` | Run the disposal rule tests |
 | `npx expo install <package>` | Add a package at the SDK-compatible version |
 | `npx expo-doctor` | Check dependency and config problems |
 

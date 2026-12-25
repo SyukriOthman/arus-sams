@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Card from '@/components/ui/Card';
 import type { Asset } from '@/types/database';
 import { colors, radius } from '@/theme/colors';
-import { isAuditRequested, isDisposalRequested, isInRepair, isOperational, isWrittenOff } from './status';
+import { isAuditRequested, isDisposalOpen, isInRepair, isOperational, isWrittenOff } from './status';
 
 // Port of PWA features/assets/AssetAnalytics.jsx (Sarawak_Refactoring): six metric tiles
 // (Total, Operational, Audit Req, Disposal Req, In Repair, Written Off) + health distribution bar.
@@ -20,7 +20,7 @@ export default function AssetAnalytics({ assets, title = 'Asset Intelligence' }:
   const total = assets.length;
   const active = assets.filter((a) => isOperational(a.status)).length;
   const auditReq = assets.filter((a) => isAuditRequested(a.status)).length;
-  const disposalReq = assets.filter((a) => isDisposalRequested(a.status)).length;
+  const disposalReq = assets.filter((a) => isDisposalOpen(a.status)).length;
   const maintenance = assets.filter((a) => isInRepair(a.status)).length;
   const writtenOff = assets.filter((a) => isWrittenOff(a.status)).length;
 
@@ -67,7 +67,7 @@ export default function AssetAnalytics({ assets, title = 'Asset Intelligence' }:
         <Text style={[styles.tileLabel, { marginTop: 4 }]}>INVENTORY HEALTH DISTRIBUTION</Text>
         <View
           style={styles.bar}
-          accessibilityLabel={`Operational ${active}, audit requested ${auditReq}, disposal requested ${disposalReq}, in repair ${maintenance}, written off ${writtenOff}`}
+          accessibilityLabel={`Operational ${active}, audit requested ${auditReq}, disposal requested or approved ${disposalReq}, in repair ${maintenance}, written off ${writtenOff}`}
         >
           <View style={{ width: pct(active), backgroundColor: colors.green500 }} />
           <View style={{ width: pct(auditReq), backgroundColor: colors.indigo400 }} />

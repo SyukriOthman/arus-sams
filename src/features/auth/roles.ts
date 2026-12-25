@@ -10,13 +10,14 @@ export function normalizeRole(role: string | null | undefined): Role | null {
 
 export const canAudit = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';
 export const canManageQr = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';
-// PWA AssetMasterList `canEdit`: row actions (request disposal, return evacuated asset home).
+// PWA AssetMasterList `canEdit`: row actions (Generate QR, return evacuated asset home).
 export const canEditAssets = canManageQr;
 // PWA Sarawak_Refactoring DashboardHeader AUTHORIZED_ROLES: Force Sync and Confirm Evacuation.
 export const canCommandEvacuation = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';
 export const canForceSync = canCommandEvacuation;
-// PWA AssetMasterList: only the Headmaster sees the Disposal Requests tab and approves/rejects.
-export const canApproveDisposal = (role: Role | null | undefined) => role === 'headmaster';
+// PWA AssetMasterList: only the Headmaster requests a disposal and sees the Disposal Requests tab.
+// Only the Ministry approves or rejects it, on the web dashboard.
+export const canRequestDisposal = (role: Role | null | undefined) => role === 'headmaster';
 
 // Same landing tab per role as the PWA's useArusAuth.handleDemoLogin.
 export function homeRouteFor(role: Role | null | undefined): '/assets' | '/school' {

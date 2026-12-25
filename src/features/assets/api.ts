@@ -2,6 +2,8 @@ import { decode } from 'base64-arraybuffer';
 import { supabase } from '@/lib/supabase';
 import { buildLocationPaths } from '@/lib/format';
 import type { Asset } from '@/types/database';
+import { buildDisposalRequest, DISPOSAL_BUCKET, disposalEvidencePath } from './disposal';
+import { compressEvidencePhoto } from './evidencePhoto';
 
 export type AssetListData = {
   assets: Asset[];
@@ -102,17 +104,38 @@ export function subscribeAssetUpdates(schoolId: string, onChange: () => void) {
   };
 }
 
-async function setAssetStatus(assetId: string, status: string) {
-  const { error } = await supabase.from('assets').update({ status }).eq('asset_id', assetId);
-  if (error) throw error;
-}
+/**
+ * Port of handleConfirmDisposalAction (mode "request") in PWA AssetMasterList.jsx, Headmaster only.
+ * Uploads the evidence photo, then sends the request. The Ministry approves or rejects it on the web.
+ */
+export async function requestDisposal(params: {
+  asset: Asset;
+  schoolId: string;
+  userId: string;
+  remarks: string;
+  photoUri: string;
+}) {
+  const { asset, schoolId, userId, remarks, photoUri } = params;
+  const now = new Date();
 
-/** PWA handleRequestDisposal (Headmaster and Asset Teacher). */
-export const requestDisposal = (assetId: string) => setAssetStatus(assetId, 'Disposal Requested');
-/** PWA handleApproveDisposal (Headmaster): marks the asset Disposed. */
-export const approveDisposal = (assetId: string) => setAssetStatus(assetId, 'Disposed');
-/** PWA handleRejectDisposal (Headmaster): returns the asset to Active. */
-export const rejectDisposal = (assetId: string) => setAssetStatus(assetId, 'Active');
+  const bytes = await compressEvidencePhoto(photoUri);
+  const path = disposalEvidencePath(schoolId, asset.asset_id, now);
+  const { error: uploadError } = await supabase.storage
+    .from(DISPOSAL_BUCKET)
+    .upload(path, bytes, { cacheControl: '3600', contentType: 'image/jpeg', upsert: false });
+  if (uploadError) throw new Error(`Photo upload failed: ${uploadError.message}`);
+  const evidenceUrl = supabase.storage.from(DISPOSAL_BUCKET).getPublicUrl(path).data.publicUrl;
+
+  // FIX vs PWA: only save if the status is still the one on screen, so an old list cannot
+  // overwrite a newer status (for example a request the Ministry has already approved).
+  const update = supabase
+    .from('assets')
+    .update(buildDisposalRequest({ userId, remarks, evidenceUrl, now }))
+    .eq('asset_id', asset.asset_id);
+  const { data, error } = await (asset.status == null ? update.is('status', null) : update.eq('status', asset.status)).select('asset_id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('This asset was changed by someone else, or you cannot edit it. Refresh the list and try again.');
+}
 
 /** PWA handleReturnToHome: an evacuated asset is back in its original room. */
 export async function returnAssetToHome(asset: Asset) {
