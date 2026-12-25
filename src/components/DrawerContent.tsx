@@ -42,6 +42,8 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['headmaster', 'asset_teacher', 'standard_teacher'],
     emergencyOnlyRoles: ['standard_teacher'],
   },
+  // New in the mobile app: scan the Home Room, then the assets brought back after a flood.
+  { route: 'return', label: 'Return Assets', icon: 'return-up-back-outline', roles: ['headmaster', 'asset_teacher'] },
   { route: 'assets', label: 'Master Asset List', icon: 'archive-outline', roles: ['headmaster', 'asset_teacher', 'standard_teacher'] },
   { route: 'audit', label: 'QR Audit Input', icon: 'qr-code-outline', roles: ['headmaster', 'asset_teacher'] },
   { route: 'school', label: 'School Profile', icon: 'business-outline', roles: ['headmaster', 'asset_teacher', 'standard_teacher'] },

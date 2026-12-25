@@ -10,7 +10,9 @@ export function normalizeRole(role: string | null | undefined): Role | null {
 
 export const canAudit = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';
 export const canManageQr = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';
-// PWA AssetMasterList `canEdit`: row actions (Generate QR, return evacuated asset home).
+// Return an evacuated asset to its Home Room by scanning (rule R4).
+export const canReturnAssets = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';
+// PWA AssetMasterList `canEdit`: row actions (Generate QR, open Return Assets).
 export const canEditAssets = canManageQr;
 // PWA Sarawak_Refactoring DashboardHeader AUTHORIZED_ROLES: Force Sync and Confirm Evacuation.
 export const canCommandEvacuation = (role: Role | null | undefined) => role === 'headmaster' || role === 'asset_teacher';

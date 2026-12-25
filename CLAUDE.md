@@ -11,7 +11,7 @@
 
 ## Scope rules
 - Mobile is a **field app**: QR auditing, asset list (with disposal requests and evacuation actions), school profile +
-  flood telemetry, evacuation task board, moving assets by scanning (room QR, then asset QRs), own profile.
+  flood telemetry, evacuation task board, moving and returning assets by scanning (room QR, then asset QRs), own profile.
 - Admin features stay on the web dashboard: asset registration and editing, Location Manager,
   staff management, Ministry Portal (superadmin), school profile editing.
 - Disposal: only the Headmaster requests (comment and photo). Only the Ministry approves or rejects, on the web. The final
@@ -21,10 +21,12 @@
 ## Roles (from the `staff` table)
 | Role | Mobile access |
 |---|---|
-| `headmaster` | Assets (+ Generate QR, request disposal, return home), QR Audit, School Profile (+ Confirm Evacuation, Force Sync, End Evacuation), Evacuation Tasks, Profile |
-| `asset_teacher` | Assets (+ Generate QR, return home), QR Audit, School Profile (+ Confirm Evacuation, Force Sync, End Evacuation), Evacuation Tasks, Profile |
+| `headmaster` | Assets (+ Generate QR, request disposal), Return Assets, QR Audit, School Profile (+ Confirm Evacuation, Force Sync, End Evacuation), Evacuation Tasks, Profile |
+| `asset_teacher` | Assets (+ Generate QR), Return Assets, QR Audit, School Profile (+ Confirm Evacuation, Force Sync, End Evacuation), Evacuation Tasks, Profile |
 | `standard_teacher` | Assets (read-only), School Profile, Evacuation Tasks (claim / mark evacuated), Profile |
 Move Assets is in the menu for `headmaster` and `asset_teacher`, and for `standard_teacher` only during an evacuation.
+Return Assets only saves when the scanned room is the asset's Home Room, and is blocked during an evacuation.
+There is no return without scanning on mobile.
 Evacuation Tasks is only in the menu while the school has pending or in-progress evacuation orders.
 Role checks live in `src/features/auth/roles.ts`. Drawer items in `src/components/DrawerContent.tsx`.
 
@@ -36,6 +38,7 @@ src/app/                  routes only (Expo Router)
   (app)/_layout.tsx       signed-in drawer (PWA sidebar) + top bar (the PWA removed the alert banner)
   (app)/evacuation.tsx    Evacuation Tasks (Live Evacuation Task Board)
   (app)/move.tsx          Move Assets (scan room, then assets)
+  (app)/return.tsx        Return Assets (scan Home Room, then assets)
   (app)/assets.tsx        Master Asset List
   (app)/audit.tsx         QR Audit Input
   (app)/school.tsx        School Profile + Early Warning Telemetry
@@ -75,7 +78,7 @@ Supabase Edge Function; if so, change only that function.
 
 ## Verify before finishing any change
 ```bash
-npm test                                            # disposal rules (tests/)
+npm test                                            # disposal and return rules (tests/)
 npx tsc --noEmit                                    # typecheck
 npx expo export --platform android --output-dir /tmp/check   # bundle check
 ```

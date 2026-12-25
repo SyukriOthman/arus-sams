@@ -29,6 +29,7 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
 | # | Module | Status | Files |
 |---|---|---|---|
 | N1 | Move Assets: scan the room QR, then each asset (flood and normal moves) | ✅ needs testing on a phone | `src/app/(app)/move.tsx`, `src/features/move/*`, continuous mode in `src/features/audit/QrScanner.tsx` |
+| N2 | Return Assets: scan the Home Room QR, then each evacuated asset | ✅ needs testing on a phone | `src/app/(app)/return.tsx`, `src/features/return/*`, scanning shared with N1 in `src/features/move/RoomScan.tsx` |
 
 **Move Assets rules**
 - Room QR format is `{school code}-LOC-{location_id}` (e.g. `YBA1346-LOC-00012`). Labels are printed in the web
@@ -40,6 +41,17 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
 - **Normal move**: Asset Teachers need a move request approved by the Headmaster for that room. The Headmaster can move
   directly; it is still saved in `asset_move_requests`.
 - Needs internet. The offline queue is not built yet.
+
+**Return Assets rules** (tested in `tests/return.test.ts`)
+- Headmaster and Asset Teacher only. The list shows every asset with a Temporary Location and its Home Room.
+- Right room: the asset goes back to its Home Room, and the database trigger marks its evacuation order `returned`.
+  Wrong room: the correct Home Room is shown and nothing is saved.
+- Blocked while the school has pending or in-progress evacuation orders, checked again at every asset scan. The app
+  cannot tell that a flood is still going on once every asset is evacuated.
+- Only saved if the asset is still where it was when scanned, so a newer move is not overwritten.
+- A damaged label can be typed. A Home Room that is not found saves nothing and points to the web dashboard.
+- FIX vs PWA: replaces the one-tap **Return Asset to Home Room**, which did not check the room. The web still has it.
+- Needs internet.
 
 ### Sarawak_Refactoring sync (what changed from the first port)
 - **Theme**: DM Sans body and Sora headings (`src/theme/typography.ts`, `src/components/ui/AppText.tsx`),
@@ -54,7 +66,7 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
   removed**, as in the PWA (`AlertBanner.tsx` and `useFloodAlert.ts` deleted).
 - **Master Asset List**: tabs All / Operational / **Evacuated** / **Request for Audit** / **Disposal Requests**
   (Headmaster only) / In Repair / Disposed / Lost; live reload on asset updates; Headmaster and Asset Teacher can
-  **Return Asset to Home Room** (evacuated assets show "Temp Safe Zone" and their home room). Edit and SPPA CSV
+  open **Return Assets** from an evacuated asset (evacuated assets show "Temp Safe Zone" and their home room). Edit and SPPA CSV
   import stay on the web.
 - **Disposal**: only the Headmaster can **Request Disposal**, with a comment and a photo (`DisposalRequestModal.tsx`).
   The photo is shrunk to 1024 px wide first, as on the web, because the `disposal-evidence` bucket only takes 512 KB.

@@ -12,7 +12,7 @@ import { isDisposalApproved, isDisposalRequested, isEligibleForDisposal, statusV
 export type AssetAction = 'requestDisposal' | 'returnHome';
 
 // One row of the PWA asset table (Sarawak_Refactoring), laid out as a card for phone screens.
-// Row actions follow the PWA: Return Home (evacuated assets), QR view / Generate QR, and
+// Row actions follow the PWA: Return Assets (evacuated assets, by scanning), QR view / Generate QR, and
 // Request Disposal for the Headmaster. The Ministry approves or rejects on the web dashboard.
 // Edit Asset and the final "Dispose Asset" step also stay on the web dashboard.
 function AssetCard({
@@ -23,7 +23,6 @@ function AssetCard({
   canEdit,
   canDispose,
   generating,
-  busy,
   onOpenQr,
   onGenerateQr,
   onAction,
@@ -37,7 +36,6 @@ function AssetCard({
   /** Headmaster only: request a disposal and follow its progress. */
   canDispose: boolean;
   generating: boolean;
-  busy: boolean;
   onOpenQr: (asset: Asset) => void;
   onGenerateQr: (asset: Asset) => void;
   onAction: (asset: Asset, action: AssetAction) => void;
@@ -105,7 +103,7 @@ function AssetCard({
       {canEdit ? (
         <View style={styles.actions}>
           {evacuated ? (
-            <IconAction icon="return-up-back-outline" color={colors.amber700} label="Return Asset to Home Room" disabled={busy} onPress={() => onAction(asset, 'returnHome')} />
+            <IconAction icon="return-up-back-outline" color={colors.amber700} label="Return to Home Room by scanning" onPress={() => onAction(asset, 'returnHome')} />
           ) : null}
           {asset.qr_code_id ? (
             <IconAction icon="qr-code-outline" color={colors.teal600} label="View / Print QR Code" onPress={() => onOpenQr(asset)} />
@@ -120,7 +118,7 @@ function AssetCard({
             />
           )}
           {canDispose && isEligibleForDisposal(asset.status) ? (
-            <IconAction icon="trash-outline" color={colors.red600} label="Request Disposal" disabled={busy} onPress={() => onAction(asset, 'requestDisposal')} />
+            <IconAction icon="trash-outline" color={colors.red600} label="Request Disposal" onPress={() => onAction(asset, 'requestDisposal')} />
           ) : null}
         </View>
       ) : null}
@@ -133,21 +131,18 @@ function IconAction({
   color,
   label,
   onPress,
-  disabled,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
   label: string;
   onPress: () => void;
-  disabled?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.slate100 }, disabled && { opacity: 0.5 }]}
+      style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.slate100 }]}
     >
       <Ionicons name={icon} size={22} color={color} />
     </Pressable>

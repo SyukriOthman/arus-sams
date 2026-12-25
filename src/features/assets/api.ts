@@ -93,10 +93,11 @@ export async function saveGeneratedQr(params: {
   if (counterError) throw counterError;
 }
 
-/** Realtime: PWA AssetMasterList listens for UPDATEs to this school's assets and reloads. */
-export function subscribeAssetUpdates(schoolId: string, onChange: () => void) {
+/** Realtime: PWA AssetMasterList listens for UPDATEs to this school's assets and reloads.
+ * Each screen needs its own channel name, because screens stay mounted in the drawer. */
+export function subscribeAssetUpdates(schoolId: string, onChange: () => void, channelName = 'assets-master') {
   const channel = supabase
-    .channel(`assets-master-${schoolId}`)
+    .channel(`${channelName}-${schoolId}`)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'assets', filter: `school_id=eq.${schoolId}` }, () => onChange())
     .subscribe();
   return () => {
@@ -135,13 +136,4 @@ export async function requestDisposal(params: {
   const { data, error } = await (asset.status == null ? update.is('status', null) : update.eq('status', asset.status)).select('asset_id');
   if (error) throw error;
   if (!data?.length) throw new Error('This asset was changed by someone else, or you cannot edit it. Refresh the list and try again.');
-}
-
-/** PWA handleReturnToHome: an evacuated asset is back in its original room. */
-export async function returnAssetToHome(asset: Asset) {
-  const { error } = await supabase
-    .from('assets')
-    .update({ location_id: asset.home_location_id, home_location_id: null })
-    .eq('asset_id', asset.asset_id);
-  if (error) throw error;
 }

@@ -13,7 +13,9 @@ export type MoveMode = 'flood' | 'routine';
 
 export type MoveRoom = { locationId: number; name: string; path: string; isSafeZone: boolean };
 
-export type MoveSession = { mode: MoveMode; room: MoveRoom; locationPaths: Record<number, string> };
+export type ScannedRoom = { room: MoveRoom; locationPaths: Record<number, string> };
+
+export type MoveSession = ScannedRoom & { mode: MoveMode };
 
 export type MoveActor = { id: string; name: string; role: Role; schoolId: string };
 
@@ -28,7 +30,7 @@ type MoveAsset = {
 };
 
 /** Like fetchActiveEmergency, but throws: a failed check must never look like "no flood". */
-async function isEvacuationActive(schoolId: string): Promise<boolean> {
+export async function isEvacuationActive(schoolId: string): Promise<boolean> {
   const { count, error } = await supabase
     .from('evacuation_orders')
     .select('order_id', { count: 'exact', head: true })
@@ -38,35 +40,25 @@ async function isEvacuationActive(schoolId: string): Promise<boolean> {
   return (count ?? 0) > 0;
 }
 
-/**
- * Checks the scanned room and decides the move type. The type stays the same until another room is
- * scanned, so the last asset on the evacuation list does not switch the session to a routine move.
- */
-export async function startMoveSession(roomQr: string, actor: MoveActor): Promise<MoveSession> {
+/** The school room behind a room QR. Also used by Return Assets. */
+export async function findScannedRoom(roomQr: string, schoolId: string): Promise<ScannedRoom> {
   const locationId = parseRoomQr(roomQr);
   if (locationId === null) {
     throw new Error('This is not a room QR code. Scan the label on the room first, then the assets.');
   }
-  const [locationsRes, flood] = await Promise.all([
-    supabase
-      .from('locations')
-      .select('location_id, school_id, parent_location_id, location_name, location_type, elevation_offset, is_safe_zone')
-      .eq('school_id', actor.schoolId),
-    isEvacuationActive(actor.schoolId),
-  ]);
-  if (locationsRes.error) throw locationsRes.error;
+  const { data, error } = await supabase
+    .from('locations')
+    .select('location_id, school_id, parent_location_id, location_name, location_type, elevation_offset, is_safe_zone')
+    .eq('school_id', schoolId);
+  if (error) throw error;
 
-  const locations = (locationsRes.data ?? []) as LocationRow[];
+  const locations = (data ?? []) as LocationRow[];
   const room = locations.find((l) => l.location_id === locationId);
   if (!room || room.location_type !== 'room') {
     throw new Error(`Room "${roomQr}" was not found in your school. Print a new label from the web dashboard.`);
   }
-  if (!flood && actor.role === 'standard_teacher') {
-    throw new Error('No flood evacuation is active. Ask an Asset Teacher to move this asset.');
-  }
   const locationPaths = buildLocationPaths(locations);
   return {
-    mode: flood ? 'flood' : 'routine',
     locationPaths,
     room: {
       locationId,
@@ -75,6 +67,18 @@ export async function startMoveSession(roomQr: string, actor: MoveActor): Promis
       isSafeZone: Boolean(room.is_safe_zone),
     },
   };
+}
+
+/**
+ * Checks the scanned room and decides the move type. The type stays the same until another room is
+ * scanned, so the last asset on the evacuation list does not switch the session to a routine move.
+ */
+export async function startMoveSession(roomQr: string, actor: MoveActor): Promise<MoveSession> {
+  const [scanned, flood] = await Promise.all([findScannedRoom(roomQr, actor.schoolId), isEvacuationActive(actor.schoolId)]);
+  if (!flood && actor.role === 'standard_teacher') {
+    throw new Error('No flood evacuation is active. Ask an Asset Teacher to move this asset.');
+  }
+  return { ...scanned, mode: flood ? 'flood' : 'routine' };
 }
 
 export async function moveScannedAsset(assetQr: string, session: MoveSession, actor: MoveActor): Promise<MoveResult> {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import Text from '@/components/ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -7,7 +8,6 @@ import { canEditAssets, canManageQr as canManageQrFor, canRequestDisposal } from
 import {
   fetchAssetListData,
   generateQrId,
-  returnAssetToHome,
   saveGeneratedQr,
   subscribeAssetUpdates,
   type AssetListData,
@@ -37,7 +37,8 @@ const SORTS: { field: SortField; label: string }[] = [
 // Port of PWA features/assets/AssetMasterList.jsx (Sarawak_Refactoring).
 // Kept from the PWA: analytics, role-based status tabs (incl. Evacuated and the Headmaster's
 // Disposal Requests), search, sorting, last usage status, live updates, QR modal, Generate QR,
-// Print All QR, Request Disposal (Headmaster) and Return Asset to Home Room.
+// Print All QR and Request Disposal (Headmaster).
+// FIX vs PWA: returning an evacuated asset opens Return Assets, which checks the room by scanning.
 // The Ministry approves or rejects disposals on the web dashboard.
 // Registering, editing and SPPA CSV import stay on the web dashboard (report MFR11).
 export default function AssetsScreen() {
@@ -62,7 +63,6 @@ export default function AssetsScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [pendingQr, setPendingQr] = useState<{ asset: Asset; qrId: string; newNumber: number } | null>(null);
-  const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!schoolId) return;
@@ -157,33 +157,9 @@ export default function AssetsScreen() {
   const homePathOf = (asset: Asset) =>
     asset.home_location_id != null ? (data?.locationPaths[asset.home_location_id] ?? null) : null;
 
-  const runReturnHome = async (asset: Asset) => {
-    setBusyAssetId(asset.asset_id);
-    try {
-      await returnAssetToHome(asset);
-      showToast(`${asset.asset_name} returned to ${homePathOf(asset) || 'its original room'}`);
-      await load();
-    } catch (e) {
-      Alert.alert('Failed to restore asset location', (e as Error).message);
-    } finally {
-      setBusyAssetId(null);
-    }
-  };
-
-  // Confirmation text matches the PWA (window.confirm becomes a native dialog).
   const handleAction = (asset: Asset, action: AssetAction) => {
-    if (action === 'requestDisposal') {
-      setDisposalAsset(asset);
-      return;
-    }
-    Alert.alert(
-      'Return Asset to Home Room',
-      `Confirm that ${asset.asset_name} has been physically returned to ${homePathOf(asset) || 'its original room'}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Confirm', onPress: () => runReturnHome(asset) },
-      ],
-    );
+    if (action === 'requestDisposal') setDisposalAsset(asset);
+    else router.push('/return');
   };
 
   const handlePrintAll = async () => {
@@ -300,7 +276,6 @@ export default function AssetsScreen() {
             canEdit={canEdit}
             canDispose={canDispose}
             generating={pendingQr?.asset.asset_id === item.asset_id}
-            busy={busyAssetId === item.asset_id}
             onOpenQr={setQrAsset}
             onGenerateQr={handleGenerateQr}
             onAction={handleAction}

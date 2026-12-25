@@ -27,6 +27,7 @@ export default function AppLayout() {
       <Drawer.Screen name="index" options={{ title: 'Home' }} />
       <Drawer.Screen name="evacuation" options={{ title: 'Evacuation Tasks' }} />
       <Drawer.Screen name="move" options={{ title: 'Move Assets' }} />
+      <Drawer.Screen name="return" options={{ title: 'Return Assets' }} />
       <Drawer.Screen name="assets" options={{ title: 'Master Asset List' }} />
       <Drawer.Screen name="audit" options={{ title: 'QR Audit Input' }} />
       <Drawer.Screen name="school" options={{ title: 'School Profile' }} />
