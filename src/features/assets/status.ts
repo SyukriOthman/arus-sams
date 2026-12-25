@@ -2,11 +2,11 @@ import type { BadgeVariant } from '@/components/ui/Badge';
 import type { Asset, Role } from '@/types/database';
 
 // Status groupings from PWA AssetMasterList.jsx / AssetAnalytics.jsx (Sarawak_Refactoring).
-export type Tab = 'All' | 'Operational' | 'Evacuated' | 'Request for Audit' | 'Disposal Requests' | 'In Repair' | 'Written Off';
+export type Tab = 'All' | 'Operational' | 'Evacuated' | 'Request for Audit' | 'Disposal Requests' | 'In Repair' | 'Disposed' | 'Lost';
 
 /** Tabs per role. Only the Headmaster gets "Disposal Requests" (inserted at index 4, as in the PWA). */
 export function tabsFor(role: Role | null | undefined): Tab[] {
-  const base: Tab[] = ['All', 'Operational', 'Evacuated', 'Request for Audit', 'In Repair', 'Written Off'];
+  const base: Tab[] = ['All', 'Operational', 'Evacuated', 'Request for Audit', 'In Repair', 'Disposed', 'Lost'];
   if (role === 'headmaster') base.splice(4, 0, 'Disposal Requests');
   return base;
 }
@@ -20,7 +20,9 @@ export const isDisposalApproved = (s?: string | null) => s === 'Disposal Approve
 export const isDisposalOpen = (s?: string | null) => isDisposalRequested(s) || isDisposalApproved(s);
 export const isPending = (s?: string | null) => isAuditRequested(s) || isDisposalRequested(s);
 export const isInRepair = (s?: string | null) => s === 'Under Maintenance' || s === 'Broken';
-export const isWrittenOff = (s?: string | null) => s === 'Lost' || s === 'Disposed';
+export const isDisposed = (s?: string | null) => s === 'Disposed';
+export const isLost = (s?: string | null) => s === 'Lost';
+export const isWrittenOff = (s?: string | null) => isLost(s) || isDisposed(s);
 /** Asset moved to a safe zone by an evacuation (its original room is kept in home_location_id). */
 export const isEvacuated = (a: Asset) => Boolean(a.home_location_id);
 
@@ -38,8 +40,10 @@ export function matchesTab(asset: Asset, tab: Tab): boolean {
       return isDisposalOpen(asset.status);
     case 'In Repair':
       return isInRepair(asset.status);
-    case 'Written Off':
-      return isWrittenOff(asset.status);
+    case 'Disposed':
+      return isDisposed(asset.status);
+    case 'Lost':
+      return isLost(asset.status);
   }
 }
 

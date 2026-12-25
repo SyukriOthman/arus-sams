@@ -31,7 +31,7 @@ test('requested and approved assets are both open disposals (tab and Disposal Re
   for (const s of ['Disposal Requested', 'Disposal Approved']) {
     assert.equal(isDisposalOpen(s), true, s);
     assert.equal(matchesTab(asset(s), 'Disposal Requests'), true, s);
-    assert.equal(matchesTab(asset(s), 'Written Off'), false, s);
+    assert.equal(matchesTab(asset(s), 'Disposed'), false, s);
     assert.equal(matchesTab(asset(s), 'Operational'), false, s);
   }
   for (const s of ['Active', 'Disposed', 'Lost', null]) assert.equal(matchesTab(asset(s), 'Disposal Requests'), false, String(s));
@@ -41,6 +41,16 @@ test('only the Headmaster sees the Disposal Requests tab', () => {
   assert.equal(tabsFor('headmaster').includes('Disposal Requests'), true);
   assert.equal(tabsFor('asset_teacher').includes('Disposal Requests'), false);
   assert.equal(tabsFor('standard_teacher').includes('Disposal Requests'), false);
+});
+
+test('Disposed and Lost are separate tabs, like the web', () => {
+  for (const role of ['headmaster', 'asset_teacher', 'standard_teacher'] as Role[]) {
+    assert.deepEqual(tabsFor(role).slice(-2), ['Disposed', 'Lost'], role);
+  }
+  assert.equal(matchesTab(asset('Disposed'), 'Disposed'), true);
+  assert.equal(matchesTab(asset('Lost'), 'Disposed'), false);
+  assert.equal(matchesTab(asset('Lost'), 'Lost'), true);
+  assert.equal(matchesTab(asset('Disposed'), 'Lost'), false);
 });
 
 test('status badges match the web', () => {

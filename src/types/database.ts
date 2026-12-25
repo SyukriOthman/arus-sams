@@ -113,11 +113,13 @@ export type EvacuationOrder = {
   order_id: string;
   asset_id: string;
   priority_rank: number;
+  /** Priority Score from generate_evacuation_plan. Empty for assets added by a scan. */
+  mcda_score: number | null;
   status: EvacuationStatus;
   handled_by_name: string | null;
   created_at: string | null;
   updated_at: string | null;
-  assets: { asset_name: string | null; criticality_level: number | null } | null;
+  assets: { asset_name: string | null; criticality_level: number | null; acquisition_price: number | null } | null;
   from_location: EvacuationLocation | null;
   target_location: EvacuationLocation | null;
 };

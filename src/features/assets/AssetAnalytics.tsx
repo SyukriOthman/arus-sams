@@ -4,10 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import Card from '@/components/ui/Card';
 import type { Asset } from '@/types/database';
 import { colors, radius } from '@/theme/colors';
-import { isAuditRequested, isDisposalOpen, isInRepair, isOperational, isWrittenOff } from './status';
+import { isAuditRequested, isDisposalOpen, isDisposed, isInRepair, isLost, isOperational } from './status';
 
-// Port of PWA features/assets/AssetAnalytics.jsx (Sarawak_Refactoring): six metric tiles
-// (Total, Operational, Audit Req, Disposal Req, In Repair, Written Off) + health distribution bar.
+// Port of PWA features/assets/AssetAnalytics.jsx (Sarawak-Refactoring): seven metric tiles
+// (Total, Operational, Audit Req, Disposal Req, In Repair, Disposed, Lost) + health distribution bar.
 export default function AssetAnalytics({ assets, title = 'Asset Intelligence' }: { assets: Asset[]; title?: string }) {
   if (!assets.length) {
     return (
@@ -22,7 +22,8 @@ export default function AssetAnalytics({ assets, title = 'Asset Intelligence' }:
   const auditReq = assets.filter((a) => isAuditRequested(a.status)).length;
   const disposalReq = assets.filter((a) => isDisposalOpen(a.status)).length;
   const maintenance = assets.filter((a) => isInRepair(a.status)).length;
-  const writtenOff = assets.filter((a) => isWrittenOff(a.status)).length;
+  const disposed = assets.filter((a) => isDisposed(a.status)).length;
+  const lost = assets.filter((a) => isLost(a.status)).length;
 
   const tiles = [
     { label: 'Total', value: total, icon: null, bg: colors.slate50, border: colors.slate200, fg: colors.slate500, num: colors.slate800 },
@@ -30,7 +31,8 @@ export default function AssetAnalytics({ assets, title = 'Asset Intelligence' }:
     { label: 'Audit Req', value: auditReq, icon: 'clipboard-outline' as const, bg: colors.indigo50, border: colors.indigo200, fg: colors.indigo700, num: colors.indigo800 },
     { label: 'Disposal Req', value: disposalReq, icon: 'trash-outline' as const, bg: colors.purple50, border: colors.purple200, fg: colors.purple700, num: colors.purple800 },
     { label: 'In Repair', value: maintenance, icon: 'construct-outline' as const, bg: colors.amber50, border: colors.amber200, fg: colors.amber700, num: colors.amber800 },
-    { label: 'Written Off', value: writtenOff, icon: 'alert-circle-outline' as const, bg: colors.red50, border: colors.red200, fg: colors.red700, num: colors.red800 },
+    { label: 'Disposed', value: disposed, icon: 'archive-outline' as const, bg: colors.red50, border: colors.red200, fg: colors.red700, num: colors.red800 },
+    { label: 'Lost', value: lost, icon: 'search-circle-outline' as const, bg: colors.rose50, border: colors.rose200, fg: colors.rose700, num: colors.rose800 },
   ];
 
   const pct = (n: number) => `${(n / total) * 100}%` as const;
@@ -67,13 +69,14 @@ export default function AssetAnalytics({ assets, title = 'Asset Intelligence' }:
         <Text style={[styles.tileLabel, { marginTop: 4 }]}>INVENTORY HEALTH DISTRIBUTION</Text>
         <View
           style={styles.bar}
-          accessibilityLabel={`Operational ${active}, audit requested ${auditReq}, disposal requested or approved ${disposalReq}, in repair ${maintenance}, written off ${writtenOff}`}
+          accessibilityLabel={`Operational ${active}, audit requested ${auditReq}, disposal requested or approved ${disposalReq}, in repair ${maintenance}, disposed ${disposed}, lost ${lost}`}
         >
           <View style={{ width: pct(active), backgroundColor: colors.green500 }} />
           <View style={{ width: pct(auditReq), backgroundColor: colors.indigo400 }} />
           <View style={{ width: pct(disposalReq), backgroundColor: colors.purple500 }} />
           <View style={{ width: pct(maintenance), backgroundColor: colors.amber500 }} />
-          <View style={{ width: pct(writtenOff), backgroundColor: colors.red500 }} />
+          <View style={{ width: pct(disposed), backgroundColor: colors.red500 }} />
+          <View style={{ width: pct(lost), backgroundColor: colors.rose400 }} />
         </View>
       </View>
     </Card>

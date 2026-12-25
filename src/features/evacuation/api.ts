@@ -51,8 +51,8 @@ export async function fetchEvacuationBoard(schoolId: string): Promise<Evacuation
     supabase
       .from('evacuation_orders')
       .select(
-        `order_id, asset_id, priority_rank, status, handled_by_name, created_at, updated_at,
-         assets ( asset_name, criticality_level ),
+        `order_id, asset_id, priority_rank, mcda_score, status, handled_by_name, created_at, updated_at,
+         assets ( asset_name, criticality_level, acquisition_price ),
          from_location:locations!evacuation_orders_from_location_id_fkey ( location_id, location_name, parent_location_id ),
          target_location:locations!evacuation_orders_target_location_id_fkey ( location_id, location_name, parent_location_id )`,
       )

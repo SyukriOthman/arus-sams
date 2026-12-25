@@ -55,6 +55,12 @@ export const colors = {
   red700: '#b91c1c',
   red800: '#991b1b',
 
+  rose50: '#fff1f2',
+  rose200: '#fecdd3',
+  rose400: '#fb7185',
+  rose700: '#be123c',
+  rose800: '#9f1239',
+
   amber50: '#fffbeb',
   amber100: '#fef3c7',
   amber200: '#fde68a',

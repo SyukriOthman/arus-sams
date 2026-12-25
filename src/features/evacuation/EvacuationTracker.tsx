@@ -301,6 +301,10 @@ function OrderRow({
             <Text style={styles.assetId}>{order.asset_id}</Text>
             {(order.assets?.criticality_level ?? 0) >= 4 && !isEvacuated ? <Text style={styles.critical}>High Criticality</Text> : null}
           </View>
+          <Text style={styles.score}>
+            Score {order.mcda_score != null ? Number(order.mcda_score).toFixed(4) : '—'} · Criticality {order.assets?.criticality_level ?? 3}/5
+            {order.assets?.acquisition_price != null ? ` · RM ${Number(order.assets.acquisition_price).toLocaleString()}` : ''}
+          </Text>
         </View>
       </View>
 
@@ -386,6 +390,7 @@ function OrderRow({
 }
 
 const styles = StyleSheet.create({
+  score: { fontSize: 12, color: colors.slate500, marginTop: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   title: { fontSize: 20, fontWeight: '700', color: colors.slate800 },
   subtitle: { fontSize: 14, color: colors.slate500 },

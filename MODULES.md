@@ -53,7 +53,7 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
   all school roles while evacuation orders are pending or in progress (Realtime). The red flood **AlertBanner was
   removed**, as in the PWA (`AlertBanner.tsx` and `useFloodAlert.ts` deleted).
 - **Master Asset List**: tabs All / Operational / **Evacuated** / **Request for Audit** / **Disposal Requests**
-  (Headmaster only) / In Repair / Written Off; live reload on asset updates; Headmaster and Asset Teacher can
+  (Headmaster only) / In Repair / Disposed / Lost; live reload on asset updates; Headmaster and Asset Teacher can
   **Return Asset to Home Room** (evacuated assets show "Temp Safe Zone" and their home room). Edit and SPPA CSV
   import stay on the web.
 - **Disposal**: only the Headmaster can **Request Disposal**, with a comment and a photo (`DisposalRequestModal.tsx`).
@@ -61,11 +61,11 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
   Only the Ministry approves or rejects, on the web. `Disposal Requested` shows "Pending Ministry"; `Disposal Approved`
   shows in the Disposal Requests tab and cannot be requested again. The final "Dispose Asset" step stays on the web
   until disposal scanning is built. Rules are tested in `tests/disposal.test.ts` (`npm test`).
-- **Asset Analytics**: six tiles (Total, Operational, Audit Req, Disposal Req, In Repair, Written Off).
+- **Asset Analytics**: seven tiles (Total, Operational, Audit Req, Disposal Req, In Repair, Disposed, Lost).
 - **Flood dashboard**: split into `useFloodDashboard`, `DashboardHeader`, `TelemetryCard`; Force Sync now for
   Headmaster **and Asset Teacher**, waits up to 60 s and errors if no school row was updated; new
   **Confirm Evacuation** (RPC `generate_evacuation_plan`); the Live Evacuation Task Board shows under the cards.
-- **Evacuation Task Board**: progress bar, origin-room filter, Hide Evacuated, Moving Now / Release /
+- **Evacuation Task Board**: Priority Score, criticality and price on each task, progress bar, origin-room filter, Hide Evacuated, Moving Now / Release /
   Mark Evacuated, Sync Now, End Evacuation (stand-down) for Headmaster and Asset Teacher, live updates.
 
 ### Where the branch and an earlier mobile fix overlapped
