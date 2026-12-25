@@ -14,15 +14,19 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
-        <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="login" />
-          <Stack.Screen name="forgot-password" />
-        </Stack.Protected>
-      </Stack>
+      {/* No screen before the fonts are ready: iOS keeps the text widths it measured with the
+          fallback font, so the wider custom font would be cut off. */}
+      {fontsReady ? (
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={signedIn}>
+            <Stack.Screen name="(app)" />
+          </Stack.Protected>
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="login" />
+            <Stack.Screen name="forgot-password" />
+          </Stack.Protected>
+        </Stack>
+      ) : null}
 
       {loading || !fontsReady ? (
         <View style={styles.splash}>
