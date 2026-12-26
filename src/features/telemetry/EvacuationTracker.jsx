@@ -39,6 +39,9 @@ function readSnapshot(schoolId) {
     return {
       orders: parsed.orders,
       locationMap: parsed.locationMap || {},
+      protectInPlaceAssets: Array.isArray(parsed.protectInPlaceAssets)
+        ? parsed.protectInPlaceAssets
+        : [],
       cachedAt: parsed.cachedAt || null,
       isOfflineDraft: Boolean(parsed.isOfflineDraft) || hasDraftOrders,
     };
@@ -47,7 +50,13 @@ function readSnapshot(schoolId) {
   }
 }
 
-function writeSnapshot(schoolId, orders, locationMap, isOfflineDraft = false) {
+function writeSnapshot(
+  schoolId,
+  orders,
+  locationMap,
+  isOfflineDraft = false,
+  protectInPlaceAssets = [],
+) {
   if (!schoolId || typeof window === "undefined") return null;
   try {
     const cachedAt = new Date().toISOString();
@@ -59,6 +68,7 @@ function writeSnapshot(schoolId, orders, locationMap, isOfflineDraft = false) {
       JSON.stringify({
         orders,
         locationMap,
+        protectInPlaceAssets,
         cachedAt,
         isOfflineDraft: draftFlag,
       }),
@@ -125,7 +135,7 @@ function getLocationHierarchy(locationObj, locationMap) {
 
 // Pure async helper outside component (no setState inside)
 async function loadEvacuationOrdersData(schoolId) {
-  const [ordersRes, locationsRes] = await Promise.all([
+  const [ordersRes, locationsRes, immovableRes] = await Promise.all([
     supabase
       .from("evacuation_orders")
       .select(
@@ -164,10 +174,19 @@ async function loadEvacuationOrdersData(schoolId) {
       .from("locations")
       .select("location_id, location_name, parent_location_id")
       .eq("school_id", schoolId),
+
+    supabase
+      .from("assets")
+      .select("asset_id, asset_name, status, location_id, immovable_reason")
+      .eq("school_id", schoolId)
+      .eq("is_movable", false)
+      .in("status", ["Active", "Safe"])
+      .order("asset_name", { ascending: true }),
   ]);
 
   if (ordersRes.error) throw ordersRes.error;
   if (locationsRes.error) throw locationsRes.error;
+  if (immovableRes.error) throw immovableRes.error;
 
   const rawOrders = ordersRes.data || [];
 
@@ -205,7 +224,11 @@ async function loadEvacuationOrdersData(schoolId) {
     locLookup[loc.location_id] = loc;
   });
 
-  return { orders: currentWaveOrders, locationMap: locLookup };
+  return {
+    orders: currentWaveOrders,
+    locationMap: locLookup,
+    protectInPlaceAssets: immovableRes.data || [],
+  };
 }
 
 export default function EvacuationTracker({
@@ -215,6 +238,7 @@ export default function EvacuationTracker({
 }) {
   const [orders, setOrders] = useState([]);
   const [locationMap, setLocationMap] = useState({});
+  const [protectInPlaceAssets, setProtectInPlaceAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -288,20 +312,25 @@ export default function EvacuationTracker({
     if (cached && orders.length === 0) {
       setOrders(cached.orders);
       setLocationMap(cached.locationMap);
+      setProtectInPlaceAssets(cached.protectInPlaceAssets || []);
       setLastSyncedAt(cached.cachedAt);
       setIsOfflineDraft(Boolean(cached.isOfflineDraft));
     }
 
     try {
       await flushOutbox();
-      const { orders: waveOrders, locationMap: locLookup } =
-        await loadEvacuationOrdersData(schoolId);
+      const {
+        orders: waveOrders,
+        locationMap: locLookup,
+        protectInPlaceAssets: immovableList,
+      } = await loadEvacuationOrdersData(schoolId);
 
       const currentCached = readSnapshot(schoolId);
       if (
         (currentCached?.isOfflineDraft || isOfflineDraft) &&
         waveOrders.length === 0
       ) {
+        setProtectInPlaceAssets(immovableList);
         setIsOfflineDraft(true);
         setIsUsingCache(true);
         setActionError(
@@ -312,7 +341,14 @@ export default function EvacuationTracker({
 
       setLocationMap(locLookup);
       setOrders(waveOrders);
-      const savedAt = writeSnapshot(schoolId, waveOrders, locLookup, false);
+      setProtectInPlaceAssets(immovableList);
+      const savedAt = writeSnapshot(
+        schoolId,
+        waveOrders,
+        locLookup,
+        false,
+        immovableList,
+      );
       setLastSyncedAt(savedAt || new Date().toISOString());
       setIsUsingCache(false);
       setIsOfflineDraft(false);
@@ -321,6 +357,7 @@ export default function EvacuationTracker({
       if (cached) {
         setOrders(cached.orders);
         setLocationMap(cached.locationMap);
+        setProtectInPlaceAssets(cached.protectInPlaceAssets || []);
         setLastSyncedAt(cached.cachedAt);
         setIsOfflineDraft(Boolean(cached.isOfflineDraft));
         setIsUsingCache(true);
@@ -385,6 +422,9 @@ export default function EvacuationTracker({
           setLocationMap((prev) =>
             Object.keys(prev).length > 0 ? prev : cached.locationMap,
           );
+          setProtectInPlaceAssets((prev) =>
+            prev.length > 0 ? prev : cached.protectInPlaceAssets || [],
+          );
           setLastSyncedAt((prev) => prev || cached.cachedAt);
           setIsOfflineDraft(Boolean(cached.isOfflineDraft));
         }
@@ -398,12 +438,16 @@ export default function EvacuationTracker({
 
       try {
         await flushOutbox();
-        const { orders: waveOrders, locationMap: locLookup } =
-          await loadEvacuationOrdersData(schoolId);
+        const {
+          orders: waveOrders,
+          locationMap: locLookup,
+          protectInPlaceAssets: immovableList,
+        } = await loadEvacuationOrdersData(schoolId);
         if (ignore) return;
 
         const currentCached = readSnapshot(schoolId);
         if (currentCached?.isOfflineDraft && waveOrders.length === 0) {
+          setProtectInPlaceAssets(immovableList);
           setIsOfflineDraft(true);
           setIsUsingCache(true);
           setIsOnline(true);
@@ -415,7 +459,14 @@ export default function EvacuationTracker({
 
         setLocationMap(locLookup);
         setOrders(waveOrders);
-        const savedAt = writeSnapshot(schoolId, waveOrders, locLookup, false);
+        setProtectInPlaceAssets(immovableList);
+        const savedAt = writeSnapshot(
+          schoolId,
+          waveOrders,
+          locLookup,
+          false,
+          immovableList,
+        );
         setLastSyncedAt(savedAt || new Date().toISOString());
         setIsUsingCache(false);
         setIsOfflineDraft(false);
@@ -428,6 +479,7 @@ export default function EvacuationTracker({
         if (fallback) {
           setOrders(fallback.orders);
           setLocationMap(fallback.locationMap);
+          setProtectInPlaceAssets(fallback.protectInPlaceAssets || []);
           setLastSyncedAt(fallback.cachedAt);
           setIsOfflineDraft(Boolean(fallback.isOfflineDraft));
           setIsUsingCache(true);
@@ -495,7 +547,13 @@ export default function EvacuationTracker({
             }
           : order,
       );
-      writeSnapshot(schoolId, updated, locationMap, isOfflineDraft);
+      writeSnapshot(
+        schoolId,
+        updated,
+        locationMap,
+        isOfflineDraft,
+        protectInPlaceAssets,
+      );
       return updated;
     };
 
@@ -612,8 +670,11 @@ export default function EvacuationTracker({
       if (rpcError) throw rpcError;
 
       // 3. Reload authoritative wave
-      const { orders: serverOrders, locationMap: locLookup } =
-        await loadEvacuationOrdersData(schoolId);
+      const {
+        orders: serverOrders,
+        locationMap: locLookup,
+        protectInPlaceAssets: immovableList,
+      } = await loadEvacuationOrdersData(schoolId);
 
       // 4. Re-apply preserved statuses to matching asset_ids
       let mergedOrders = serverOrders;
@@ -663,7 +724,14 @@ export default function EvacuationTracker({
       setPendingQueueCount(remainingOutbox.length);
       setLocationMap(locLookup);
       setOrders(mergedOrders);
-      const savedAt = writeSnapshot(schoolId, mergedOrders, locLookup, false);
+      setProtectInPlaceAssets(immovableList);
+      const savedAt = writeSnapshot(
+        schoolId,
+        mergedOrders,
+        locLookup,
+        false,
+        immovableList,
+      );
       setLastSyncedAt(savedAt || new Date().toISOString());
       setIsUsingCache(false);
       setIsOfflineDraft(false);
@@ -727,7 +795,7 @@ export default function EvacuationTracker({
     });
   }, [orders, locationMap]);
 
-  if (loading && orders.length === 0) {
+  if (loading && orders.length === 0 && protectInPlaceAssets.length === 0) {
     return (
       <div className="mt-8 p-6 text-center text-slate-500 animate-pulse font-medium">
         Loading live evacuation task list...
@@ -735,8 +803,8 @@ export default function EvacuationTracker({
     );
   }
 
-  // Hide completely if no evacuation orders exist yet
-  if (orders.length === 0) {
+  // Hide completely if no evacuation orders and no protect-in-place assets exist
+  if (orders.length === 0 && protectInPlaceAssets.length === 0) {
     return null;
   }
 
@@ -884,329 +952,380 @@ export default function EvacuationTracker({
         </div>
       )}
 
-      <Card className="p-0 overflow-hidden border-t-4 border-red-600 shadow-sm">
-        {/* Summary Metrics & Filter Bar */}
-        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex-1">
-            <div className="flex items-center justify-between text-sm mb-1.5">
-              <span className="font-bold text-slate-800">
-                {evacuatedCount} of {activeOrders.length} Assets Evacuated (
-                {progress}%)
-              </span>
-              <span className="text-xs font-medium text-slate-500">
-                {inProgressCount} in transit ·{" "}
-                {remainingActiveCount - inProgressCount} waiting
-              </span>
+      {orders.length > 0 && (
+        <Card className="p-0 overflow-hidden border-t-4 border-red-600 shadow-sm">
+          {/* Summary Metrics & Filter Bar */}
+          <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex-1">
+              <div className="flex items-center justify-between text-sm mb-1.5">
+                <span className="font-bold text-slate-800">
+                  {evacuatedCount} of {activeOrders.length} Assets Evacuated (
+                  {progress}%)
+                </span>
+                <span className="text-xs font-medium text-slate-500">
+                  {inProgressCount} in transit ·{" "}
+                  {remainingActiveCount - inProgressCount} waiting
+                </span>
+              </div>
+              <div className="bg-slate-200 w-full h-2.5 rounded-full overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    progress === 100 ? "bg-emerald-500" : "bg-teal-600"
+                  }`}
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
             </div>
-            <div className="bg-slate-200 w-full h-2.5 rounded-full overflow-hidden">
-              <div
-                className={`h-full transition-all duration-500 ${
-                  progress === 100 ? "bg-emerald-500" : "bg-teal-600"
-                }`}
-                style={{ width: `${progress}%` }}
-              />
+
+            {/* Room Filter & Hide Completed Toggle */}
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
+                <FunnelIcon className="w-4 h-4 text-slate-400" />
+                <select
+                  value={selectedRoom}
+                  onChange={(e) => setSelectedRoom(e.target.value)}
+                  className="text-xs font-medium text-slate-700 bg-transparent focus:outline-none"
+                  aria-label="Filter by origin room"
+                >
+                  <option value="ALL">All Origin Rooms ({orders.length})</option>
+                  {originRooms.map(([room, count]) => (
+                    <option key={room} value={room}>
+                      {room} ({count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none bg-white border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={hideEvacuated}
+                  onChange={(e) => setHideEvacuated(e.target.checked)}
+                  className="rounded text-teal-600 focus:ring-teal-500"
+                />
+                Hide Evacuated
+              </label>
             </div>
           </div>
 
-          {/* Room Filter & Hide Completed Toggle */}
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
-              <FunnelIcon className="w-4 h-4 text-slate-400" />
-              <select
-                value={selectedRoom}
-                onChange={(e) => setSelectedRoom(e.target.value)}
-                className="text-xs font-medium text-slate-700 bg-transparent focus:outline-none"
-                aria-label="Filter by origin room"
-              >
-                <option value="ALL">All Origin Rooms ({orders.length})</option>
-                {originRooms.map(([room, count]) => (
-                  <option key={room} value={room}>
-                    {room} ({count})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none bg-white border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">
-              <input
-                type="checkbox"
-                checked={hideEvacuated}
-                onChange={(e) => setHideEvacuated(e.target.checked)}
-                className="rounded text-teal-600 focus:ring-teal-500"
-              />
-              Hide Evacuated
-            </label>
+          {/* MCDA Ranking Justification Note */}
+          <div className="px-4 py-2.5 bg-teal-50/60 border-b border-teal-100 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong className="text-teal-800">
+                MCDA Priority Justification:
+              </strong>{" "}
+              Ranked by weighted score (50% Elevation Risk + 30% Criticality +
+              20% Value) and routed to same-block safe zones first with capacity
+              overflow.
+            </span>
+            <span className="font-mono text-[11px] text-teal-700 font-semibold">
+              Higher score = Earlier evacuation
+            </span>
           </div>
-        </div>
 
-        {/* MCDA Ranking Justification Note */}
-        <div className="px-4 py-2.5 bg-teal-50/60 border-b border-teal-100 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            <strong className="text-teal-800">
-              MCDA Priority Justification:
-            </strong>{" "}
-            Ranked by weighted score (50% Elevation Risk + 30% Criticality + 20%
-            Value) and routed to same-block safe zones first with capacity
-            overflow.
-          </span>
-          <span className="font-mono text-[11px] text-teal-700 font-semibold">
-            Higher score = Earlier evacuation
-          </span>
-        </div>
-
-        {/* Evacuation Routing Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-100/80 border-b border-slate-200">
-                <th className="p-4 text-xs font-bold text-slate-500 uppercase w-20">
-                  Rank
-                </th>
-                <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                  Asset & Tag ID
-                </th>
-                <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                  MCDA Score
-                </th>
-                <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                  Evacuation Route (From - To)
-                </th>
-                <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                  Status & Handler
-                </th>
-                <th className="p-4 text-xs font-bold text-slate-500 uppercase text-right">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredOrders.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="p-8 text-center text-sm text-slate-500"
-                  >
-                    No evacuation tasks match the current room or status filter.
-                  </td>
+          {/* Evacuation Routing Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-100/80 border-b border-slate-200">
+                  <th className="p-4 text-xs font-bold text-slate-500 uppercase w-20">
+                    Rank
+                  </th>
+                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                    Asset & Tag ID
+                  </th>
+                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                    MCDA Score
+                  </th>
+                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                    Evacuation Route (From - To)
+                  </th>
+                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                    Status & Handler
+                  </th>
+                  <th className="p-4 text-xs font-bold text-slate-500 uppercase text-right">
+                    Action
+                  </th>
                 </tr>
-              ) : (
-                filteredOrders.map((order) => {
-                  const isEvacuated = order.status === "evacuated";
-                  const isInProgress = order.status === "in_progress";
-                  const isCancelled = order.status === "cancelled";
-                  const isRowUpdating = updatingId === order.order_id;
-
-                  const origin = getLocationHierarchy(
-                    order.from_location,
-                    locationMap,
-                  );
-                  const destination = order.target_location
-                    ? getLocationHierarchy(order.target_location, locationMap)
-                    : { roomName: "Designated Safe Zone", parentPath: null };
-
-                  return (
-                    <tr
-                      key={order.order_id}
-                      className={`transition-colors ${
-                        isEvacuated || isCancelled
-                          ? "bg-slate-50/70 opacity-75"
-                          : isInProgress
-                            ? "bg-amber-50/40"
-                            : "hover:bg-slate-50"
-                      }`}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredOrders.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="p-8 text-center text-sm text-slate-500"
                     >
-                      {/* Col 1: Priority Rank */}
-                      <td className="p-4 align-top">
-                        <span
-                          className={`inline-flex items-center justify-center w-8 h-8 rounded-lg font-mono text-sm font-bold ${
-                            isEvacuated || isCancelled
-                              ? "bg-slate-200 text-slate-500"
-                              : order.priority_rank <= 3
-                                ? "bg-red-100 text-red-700 border border-red-200"
-                                : "bg-slate-100 text-slate-700 border border-slate-200"
-                          }`}
-                        >
-                          #{order.priority_rank}
-                        </span>
-                      </td>
+                      No evacuation tasks match the current room or status
+                      filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredOrders.map((order) => {
+                    const isEvacuated = order.status === "evacuated";
+                    const isInProgress = order.status === "in_progress";
+                    const isCancelled = order.status === "cancelled";
+                    const isRowUpdating = updatingId === order.order_id;
 
-                      {/* Col 2: Asset Name + Asset ID */}
-                      <td className="p-4 align-top">
-                        <div className="font-bold text-slate-900">
-                          {order.assets?.asset_name || "Unknown Asset"}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 mt-1">
-                          <span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">
-                            {order.asset_id}
+                    const origin = getLocationHierarchy(
+                      order.from_location,
+                      locationMap,
+                    );
+                    const destination = order.target_location
+                      ? getLocationHierarchy(order.target_location, locationMap)
+                      : { roomName: "Designated Safe Zone", parentPath: null };
+
+                    return (
+                      <tr
+                        key={order.order_id}
+                        className={`transition-colors ${
+                          isEvacuated || isCancelled
+                            ? "bg-slate-50/70 opacity-75"
+                            : isInProgress
+                              ? "bg-amber-50/40"
+                              : "hover:bg-slate-50"
+                        }`}
+                      >
+                        {/* Col 1: Priority Rank */}
+                        <td className="p-4 align-top">
+                          <span
+                            className={`inline-flex items-center justify-center w-8 h-8 rounded-lg font-mono text-sm font-bold ${
+                              isEvacuated || isCancelled
+                                ? "bg-slate-200 text-slate-500"
+                                : order.priority_rank <= 3
+                                  ? "bg-red-100 text-red-700 border border-red-200"
+                                  : "bg-slate-100 text-slate-700 border border-slate-200"
+                            }`}
+                          >
+                            #{order.priority_rank}
                           </span>
-                          {order.assets?.criticality_level >= 4 &&
-                            !isEvacuated && (
-                              <span className="text-[11px] font-semibold text-red-600">
-                                High Criticality
-                              </span>
-                            )}
-                        </div>
-                      </td>
+                        </td>
 
-                      {/* Col 3: MCDA Score & Justification */}
-                      <td className="p-4 align-top">
-                        <div className="font-mono text-sm font-bold text-teal-700">
-                          {order.mcda_score != null
-                            ? Number(order.mcda_score).toFixed(4)
-                            : "—"}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 space-y-0.5">
-                          <div>
-                            Crit:{" "}
-                            <span className="font-semibold text-slate-700">
-                              {order.assets?.criticality_level ?? 3}/5
-                            </span>
+                        {/* Col 2: Asset Name + Asset ID */}
+                        <td className="p-4 align-top">
+                          <div className="font-bold text-slate-900">
+                            {order.assets?.asset_name || "Unknown Asset"}
                           </div>
-                          {order.assets?.acquisition_price != null && (
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">
+                              {order.asset_id}
+                            </span>
+                            {order.assets?.criticality_level >= 4 &&
+                              !isEvacuated && (
+                                <span className="text-[11px] font-semibold text-red-600">
+                                  High Criticality
+                                </span>
+                              )}
+                          </div>
+                        </td>
+
+                        {/* Col 3: MCDA Score & Justification */}
+                        <td className="p-4 align-top">
+                          <div className="font-mono text-sm font-bold text-teal-700">
+                            {order.mcda_score != null
+                              ? Number(order.mcda_score).toFixed(4)
+                              : "—"}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 space-y-0.5">
                             <div>
-                              Val:{" "}
+                              Crit:{" "}
                               <span className="font-semibold text-slate-700">
-                                RM{" "}
-                                {Number(
-                                  order.assets.acquisition_price,
-                                ).toLocaleString()}
+                                {order.assets?.criticality_level ?? 3}/5
                               </span>
+                            </div>
+                            {order.assets?.acquisition_price != null && (
+                              <div>
+                                Val:{" "}
+                                <span className="font-semibold text-slate-700">
+                                  RM{" "}
+                                  {Number(
+                                    order.assets.acquisition_price,
+                                  ).toLocaleString()}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Col 4: From - To Spatial Route */}
+                        <td className="p-4 align-top">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                            {/* Origin Room */}
+                            <div className="bg-red-50/70 border border-red-200/80 rounded-lg px-3 py-1.5">
+                              {origin.parentPath && (
+                                <div className="text-[11px] font-medium text-red-600/80">
+                                  {origin.parentPath}
+                                </div>
+                              )}
+                              <div className="text-xs font-bold text-slate-800 flex items-center gap-1">
+                                <MapPinIcon className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                                {origin.roomName}
+                              </div>
+                            </div>
+
+                            <ArrowRightIcon className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
+
+                            {/* Destination Safe Zone */}
+                            <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-3 py-1.5">
+                              {destination.parentPath && (
+                                <div className="text-[11px] font-medium text-emerald-700/80">
+                                  {destination.parentPath}
+                                </div>
+                              )}
+                              <div className="text-xs font-bold text-emerald-900 flex items-center gap-1">
+                                <ShieldCheckIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                {destination.roomName}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Col 5: Status Badge + Staff Attribution */}
+                        <td className="p-4 align-top">
+                          {isEvacuated ? (
+                            <div>
+                              <Badge variant="success" icon={CheckCircleIcon}>
+                                Evacuated
+                              </Badge>
+                              {order.handled_by_name && (
+                                <p className="text-xs text-slate-500 mt-1">
+                                  By{" "}
+                                  <span className="font-medium text-slate-700">
+                                    {order.handled_by_name}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+                          ) : isInProgress ? (
+                            <div>
+                              <Badge variant="brand" icon={HandRaisedIcon}>
+                                In Progress
+                              </Badge>
+                              {order.handled_by_name && (
+                                <p className="text-xs text-amber-800 mt-1">
+                                  Claimed by{" "}
+                                  <span className="font-semibold">
+                                    {order.handled_by_name}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+                          ) : isCancelled ? (
+                            <div>
+                              <Badge variant="warning">Stood Down</Badge>
+                              {order.handled_by_name && (
+                                <p className="text-xs text-slate-500 mt-1">
+                                  {order.handled_by_name}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <Badge variant="warning" icon={ClockIcon}>
+                              Pending Rescue
+                            </Badge>
+                          )}
+                        </td>
+
+                        {/* Col 6: Interactive Task Buttons */}
+                        <td className="p-4 align-top text-right">
+                          {!isEvacuated && !isCancelled && (
+                            <div className="inline-flex flex-wrap justify-end gap-2">
+                              {!isInProgress ? (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() =>
+                                    handleStatusChange(
+                                      order.order_id,
+                                      "in_progress",
+                                    )
+                                  }
+                                  disabled={isRowUpdating}
+                                >
+                                  <HandRaisedIcon className="w-4 h-4" />
+                                  Moving Now
+                                </Button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleStatusChange(order.order_id, "pending")
+                                  }
+                                  disabled={isRowUpdating}
+                                  className="text-xs text-slate-500 hover:text-slate-700 underline px-2 py-1"
+                                >
+                                  Release
+                                </button>
+                              )}
+
+                              <Button
+                                variant="primary"
+                                onClick={() =>
+                                  handleStatusChange(order.order_id, "evacuated")
+                                }
+                                disabled={isRowUpdating}
+                              >
+                                <CheckCircleIcon className="w-4 h-4" />
+                                {isRowUpdating ? "Saving..." : "Mark Evacuated"}
+                              </Button>
                             </div>
                           )}
-                        </div>
-                      </td>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
-                      {/* Col 4: From - To Spatial Route */}
-                      <td className="p-4 align-top">
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                          {/* Origin Room */}
-                          <div className="bg-red-50/70 border border-red-200/80 rounded-lg px-3 py-1.5">
-                            {origin.parentPath && (
-                              <div className="text-[11px] font-medium text-red-600/80">
-                                {origin.parentPath}
-                              </div>
-                            )}
-                            <div className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                              <MapPinIcon className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                              {origin.roomName}
-                            </div>
-                          </div>
-
-                          <ArrowRightIcon className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
-
-                          {/* Destination Safe Zone */}
-                          <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-3 py-1.5">
-                            {destination.parentPath && (
-                              <div className="text-[11px] font-medium text-emerald-700/80">
-                                {destination.parentPath}
-                              </div>
-                            )}
-                            <div className="text-xs font-bold text-emerald-900 flex items-center gap-1">
-                              <ShieldCheckIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              {destination.roomName}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Col 5: Status Badge + Staff Attribution */}
-                      <td className="p-4 align-top">
-                        {isEvacuated ? (
-                          <div>
-                            <Badge variant="success" icon={CheckCircleIcon}>
-                              Evacuated
-                            </Badge>
-                            {order.handled_by_name && (
-                              <p className="text-xs text-slate-500 mt-1">
-                                By{" "}
-                                <span className="font-medium text-slate-700">
-                                  {order.handled_by_name}
-                                </span>
-                              </p>
-                            )}
-                          </div>
-                        ) : isInProgress ? (
-                          <div>
-                            <Badge variant="brand" icon={HandRaisedIcon}>
-                              In Progress
-                            </Badge>
-                            {order.handled_by_name && (
-                              <p className="text-xs text-amber-800 mt-1">
-                                Claimed by{" "}
-                                <span className="font-semibold">
-                                  {order.handled_by_name}
-                                </span>
-                              </p>
-                            )}
-                          </div>
-                        ) : isCancelled ? (
-                          <div>
-                            <Badge variant="warning">Stood Down</Badge>
-                            {order.handled_by_name && (
-                              <p className="text-xs text-slate-500 mt-1">
-                                {order.handled_by_name}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <Badge variant="warning" icon={ClockIcon}>
-                            Pending Rescue
-                          </Badge>
-                        )}
-                      </td>
-
-                      {/* Col 6: Interactive Task Buttons */}
-                      <td className="p-4 align-top text-right">
-                        {!isEvacuated && !isCancelled && (
-                          <div className="inline-flex flex-wrap justify-end gap-2">
-                            {!isInProgress ? (
-                              <Button
-                                variant="secondary"
-                                onClick={() =>
-                                  handleStatusChange(
-                                    order.order_id,
-                                    "in_progress",
-                                  )
-                                }
-                                disabled={isRowUpdating}
-                              >
-                                <HandRaisedIcon className="w-4 h-4" />
-                                Moving Now
-                              </Button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleStatusChange(order.order_id, "pending")
-                                }
-                                disabled={isRowUpdating}
-                                className="text-xs text-slate-500 hover:text-slate-700 underline px-2 py-1"
-                              >
-                                Release
-                              </button>
-                            )}
-
-                            <Button
-                              variant="primary"
-                              onClick={() =>
-                                handleStatusChange(order.order_id, "evacuated")
-                              }
-                              disabled={isRowUpdating}
-                            >
-                              <CheckCircleIcon className="w-4 h-4" />
-                              {isRowUpdating ? "Saving..." : "Mark Evacuated"}
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      {/* Protect-in-Place Section for Immovable Assets */}
+      {protectInPlaceAssets.length > 0 && (
+        <Card className="mt-6 p-0 overflow-hidden border-t-4 border-amber-500 shadow-sm">
+          <div className="p-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
+            <div>
+              <h4 className="text-base font-bold text-slate-800">
+                Protect-in-Place Assets ({protectInPlaceAssets.length})
+              </h4>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Excluded from evacuation orders and safe-room capacity. Elevate,
+                sandbag, or shield these items in place.
+              </p>
+            </div>
+            <Badge variant="warning">Non-Movable</Badge>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {protectInPlaceAssets.map((item) => {
+              const loc = getLocationHierarchy(
+                item.location_id ? locationMap[item.location_id] : null,
+                locationMap,
+              );
+              return (
+                <div
+                  key={item.asset_id}
+                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="font-semibold text-slate-900 text-sm">
+                      {item.asset_name}{" "}
+                      <span className="font-mono text-xs text-slate-500 ml-1">
+                        {item.asset_id}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {loc.parentPath ? `${loc.parentPath} › ` : ""}
+                      {loc.roomName} · {item.status}
+                    </div>
+                  </div>
+                  <div className="text-xs font-medium text-amber-900 bg-amber-100/80 border border-amber-200 rounded-lg px-3 py-1.5">
+                    {item.immovable_reason || "Marked immovable"}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

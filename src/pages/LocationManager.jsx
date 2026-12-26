@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
 import {
   useLocations,
@@ -282,7 +282,7 @@ function LocationFormModal({
           )}
 
           <div className="flex gap-3 pt-4 border-t border-slate-100">
-            <Button onClick={onCancel} variant="secondary" className="flex-1">
+            <Button onClick={onCancel} variant="cancel" className="flex-1">
               Cancel
             </Button>
             <Button onClick={onSave} disabled={saving} variant="primary" className="flex-1">
@@ -337,7 +337,7 @@ export default function LocationManager({ user, schoolId }) {
 
   // Superadmin school picker state
   const [schools, setSchools] = useState([]);
-  const [schoolsLoading, setSchoolsLoading] = useState(false);
+  const [schoolsLoading, setSchoolsLoading] = useState(isSuperadmin);
   const [selectedSchoolId, setSelectedSchoolId] = useState(null);
   const [selectedSchoolName, setSelectedSchoolName] = useState(null);
 
@@ -380,14 +380,18 @@ export default function LocationManager({ user, schoolId }) {
     setTimeout(() => setToastMsg(null), 4000);
   };
 
-  const fetchAssetOccupancy = useCallback(async () => {
+  useEffect(() => {
     if (!effectiveSchoolId) return;
-    const { data, error: assetErr } = await supabase
-      .from('assets')
-      .select('asset_id, location_id, home_location_id')
-      .eq('school_id', effectiveSchoolId);
+    let cancelled = false;
 
-    if (!assetErr && data) {
+    const loadOccupancy = async () => {
+      const { data, error: assetErr } = await supabase
+        .from('assets')
+        .select('asset_id, location_id, home_location_id')
+        .eq('school_id', effectiveSchoolId);
+
+      if (cancelled || assetErr || !data) return;
+
       const direct = {};
       const temp = {};
       data.forEach(a => {
@@ -400,25 +404,33 @@ export default function LocationManager({ user, schoolId }) {
       });
       setDirectAssetCounts(direct);
       setTempSafeZoneCounts(temp);
-    }
-  }, [effectiveSchoolId]);
+    };
 
-  useEffect(() => {
-    fetchAssetOccupancy();
-  }, [fetchAssetOccupancy, locations]);
+    void loadOccupancy();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveSchoolId, locations]);
 
   // Fetch all schools for superadmin picker
   useEffect(() => {
     if (!isSuperadmin) return;
-    setSchoolsLoading(true);
+    let cancelled = false;
+
     supabase
       .from('schools')
       .select('school_id, school_name, school_code')
       .order('school_name')
       .then(({ data }) => {
+        if (cancelled) return;
         if (data) setSchools(data);
         setSchoolsLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isSuperadmin]);
 
   const handleSelectSchool = school => {

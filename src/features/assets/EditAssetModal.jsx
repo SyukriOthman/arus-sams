@@ -35,6 +35,14 @@ export default function EditAssetModal({
       : ""
   );
   const [moveReason, setMoveReason] = useState("");
+  const [isMovable, setIsMovable] = useState(
+    asset.is_movable !== undefined && asset.is_movable !== null
+      ? Boolean(asset.is_movable)
+      : true
+  );
+  const [immovableReason, setImmovableReason] = useState(
+    asset.immovable_reason || ""
+  );
 
   const isStatusLockedByWorkflow = WORKFLOW_LOCKED_STATUSES.includes(
     asset.status
@@ -65,6 +73,13 @@ export default function EditAssetModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const trimmedImmovableReason = immovableReason.trim();
+    if (!isMovable && !trimmedImmovableReason) {
+      alert("Please provide a reason why this asset cannot be evacuated.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -72,6 +87,8 @@ export default function EditAssetModal({
       const assetPayload = {
         asset_name: assetName,
         category,
+        is_movable: isMovable,
+        immovable_reason: isMovable ? null : trimmedImmovableReason,
       };
 
       if (
@@ -237,6 +254,43 @@ export default function EditAssetModal({
                   disposal status must go through the Ministry approval and
                   disposal workflow.
                 </p>
+              )}
+            </div>
+
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isMovable}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsMovable(checked);
+                    if (checked) {
+                      setImmovableReason("");
+                    }
+                  }}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 accent-teal-600"
+                />
+                <div className="text-sm">
+                  <span className="font-semibold text-slate-800 block">
+                    Movable during flood evacuation
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Uncheck for heavy or fixed assets (e.g., built-in cabinets,
+                    lab benches) to exclude them from evacuation orders and list
+                    them under Protect-in-Place.
+                  </span>
+                </div>
+              </label>
+
+              {!isMovable && (
+                <Input
+                  label="Reason for Not Moving"
+                  required
+                  value={immovableReason}
+                  onChange={(e) => setImmovableReason(e.target.value)}
+                  placeholder="e.g., Built-in cabinet, too heavy to lift"
+                />
               )}
             </div>
 

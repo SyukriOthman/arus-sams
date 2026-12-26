@@ -51,13 +51,15 @@ function computeRecursiveElevations(locations) {
   const memo = {};
   const resolve = (locId, visited = new Set()) => {
     if (!locId || !byId[locId]) {
-      return { elevation: 0, isSafeZone: false };
+      return { elevation: 0, rootBlockId: null, isSafeZone: false };
     }
     if (memo[locId]) return memo[locId];
     if (visited.has(locId)) {
+      const loc = byId[locId];
       return {
-        elevation: Number(byId[locId].elevation_offset) || 0,
-        isSafeZone: Boolean(byId[locId].is_safe_zone),
+        elevation: Number(loc.elevation_offset) || 0,
+        rootBlockId: loc.parent_location_id ?? loc.location_id,
+        isSafeZone: Boolean(loc.is_safe_zone),
       };
     }
 
@@ -69,6 +71,7 @@ function computeRecursiveElevations(locations) {
     if (!loc.parent_location_id) {
       const result = {
         elevation: offset,
+        rootBlockId: loc.location_id,
         isSafeZone: Boolean(loc.is_safe_zone),
       };
       memo[locId] = result;
@@ -78,6 +81,7 @@ function computeRecursiveElevations(locations) {
     const parent = resolve(loc.parent_location_id, nextVisited);
     const result = {
       elevation: parent.elevation + offset,
+      rootBlockId: parent.rootBlockId ?? loc.parent_location_id,
       isSafeZone: Boolean(loc.is_safe_zone),
     };
     memo[locId] = result;
@@ -88,11 +92,69 @@ function computeRecursiveElevations(locations) {
   return memo;
 }
 
-function pickDefaultSafeZone(locations) {
-  const safeZones = locations.filter((loc) => loc.is_safe_zone === true);
+function buildSafeZonePool(locations, assets, elevationMap) {
+  const roomSafeZones = locations
+    .filter(
+      (loc) => loc.is_safe_zone === true && loc.location_type === "room",
+    )
+    .map((loc) => {
+      const info = elevationMap[loc.location_id] || {
+        elevation: Number(loc.elevation_offset) || 0,
+        rootBlockId: loc.parent_location_id ?? loc.location_id,
+      };
+      const currentAssetsCount = assets.filter(
+        (a) => (a.location_id ?? a.current_location_id) === loc.location_id,
+      ).length;
+      const maxCap = Number(loc.max_capacity);
+      const remainingCapacity = Number.isFinite(maxCap)
+        ? Math.max(0, maxCap - currentAssetsCount)
+        : Number.MAX_SAFE_INTEGER;
+
+      return {
+        location: loc,
+        elevation: info.elevation,
+        rootBlockId: info.rootBlockId,
+        remainingCapacity,
+      };
+    });
+
+  if (roomSafeZones.length > 0) return roomSafeZones;
+
+  return locations
+    .filter((loc) => loc.is_safe_zone === true)
+    .map((loc) => {
+      const info = elevationMap[loc.location_id] || {
+        elevation: Number(loc.elevation_offset) || 0,
+        rootBlockId: loc.parent_location_id ?? loc.location_id,
+      };
+      return {
+        location: loc,
+        elevation: info.elevation,
+        rootBlockId: info.rootBlockId,
+        remainingCapacity: Number.MAX_SAFE_INTEGER,
+      };
+    });
+}
+
+function pickSafeZoneForAsset(safeZones, fromBlockId) {
   if (safeZones.length === 0) return null;
-  const roomSafe = safeZones.find((loc) => loc.location_type === "room");
-  return roomSafe || safeZones[0];
+
+  const withCapacity = safeZones.filter((sz) => sz.remainingCapacity > 0);
+  const pool = withCapacity.length > 0 ? withCapacity : safeZones;
+
+  pool.sort((a, b) => {
+    const aSameBlock = a.rootBlockId === fromBlockId ? 1 : 0;
+    const bSameBlock = b.rootBlockId === fromBlockId ? 1 : 0;
+    if (bSameBlock !== aSameBlock) return bSameBlock - aSameBlock;
+    if (b.elevation !== a.elevation) return b.elevation - a.elevation;
+    return b.remainingCapacity - a.remainingCapacity;
+  });
+
+  const chosen = pool[0];
+  if (chosen.remainingCapacity > 0 && chosen.remainingCapacity < Number.MAX_SAFE_INTEGER) {
+    chosen.remainingCapacity -= 1;
+  }
+  return chosen.location;
 }
 
 export function generateOfflineEvacuationDraft(schoolId, snapshotOverride = null) {
@@ -107,12 +169,18 @@ export function generateOfflineEvacuationDraft(schoolId, snapshotOverride = null
   });
 
   const elevationMap = computeRecursiveElevations(snapshot.locations);
-  const targetLoc = pickDefaultSafeZone(snapshot.locations);
+  const safeZonePool = buildSafeZonePool(
+    snapshot.locations,
+    snapshot.assets,
+    elevationMap,
+  );
 
   const candidates = snapshot.assets
     .filter((asset) => {
-      const status = (asset.status || "").toUpperCase();
-      if (!["ACTIVE", "OPERATIONAL"].includes(status)) return false;
+      if (asset.status !== "Active") return false;
+      if (asset.is_movable === false) return false;
+      if (asset.home_location_id != null) return false;
+
       const locId = asset.location_id ?? asset.current_location_id;
       const locInfo = locId ? elevationMap[locId] : null;
       return !(locInfo && locInfo.isSafeZone);
@@ -120,11 +188,12 @@ export function generateOfflineEvacuationDraft(schoolId, snapshotOverride = null
     .map((asset) => {
       const locId = asset.location_id ?? asset.current_location_id;
       const fromLoc = locId ? locationMap[locId] || null : null;
-      const roomElevation =
-        locId && elevationMap[locId] ? elevationMap[locId].elevation : 0;
+      const locInfo = locId ? elevationMap[locId] : null;
+      const roomElevation = locInfo ? locInfo.elevation : 0;
+      const fromBlockId = locInfo ? locInfo.rootBlockId : null;
       const criticality = Number(asset.criticality_level ?? 3);
       const price = Math.max(0, Number(asset.acquisition_price) || 0);
-      return { asset, fromLoc, roomElevation, criticality, price };
+      return { asset, fromLoc, fromBlockId, roomElevation, criticality, price };
     });
 
   if (candidates.length === 0) {
@@ -158,36 +227,40 @@ export function generateOfflineEvacuationDraft(schoolId, snapshotOverride = null
 
   const nowIso = new Date().toISOString();
 
-  const orders = scored.map(({ asset, fromLoc, mcdaScore }, idx) => ({
-    order_id: createDraftOrderId(),
-    asset_id: asset.asset_id ?? asset.id,
-    priority_rank: idx + 1,
-    mcda_score: mcdaScore,
-    status: "pending",
-    handled_by_name: null,
-    created_at: nowIso,
-    updated_at: nowIso,
-    is_offline_draft: true,
-    assets: {
-      asset_name: asset.asset_name,
-      criticality_level: asset.criticality_level ?? 3,
-      acquisition_price: asset.acquisition_price ?? null,
-    },
-    from_location: fromLoc
-      ? {
-          location_id: fromLoc.location_id,
-          location_name: fromLoc.location_name,
-          parent_location_id: fromLoc.parent_location_id ?? null,
-        }
-      : null,
-    target_location: targetLoc
-      ? {
-          location_id: targetLoc.location_id,
-          location_name: targetLoc.location_name,
-          parent_location_id: targetLoc.parent_location_id ?? null,
-        }
-      : null,
-  }));
+  const orders = scored.map(({ asset, fromLoc, fromBlockId, mcdaScore }, idx) => {
+    const targetLoc = pickSafeZoneForAsset(safeZonePool, fromBlockId);
+
+    return {
+      order_id: createDraftOrderId(),
+      asset_id: asset.asset_id ?? asset.id,
+      priority_rank: idx + 1,
+      mcda_score: mcdaScore,
+      status: "pending",
+      handled_by_name: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+      is_offline_draft: true,
+      assets: {
+        asset_name: asset.asset_name,
+        criticality_level: asset.criticality_level ?? 3,
+        acquisition_price: asset.acquisition_price ?? null,
+      },
+      from_location: fromLoc
+        ? {
+            location_id: fromLoc.location_id,
+            location_name: fromLoc.location_name,
+            parent_location_id: fromLoc.parent_location_id ?? null,
+          }
+        : null,
+      target_location: targetLoc
+        ? {
+            location_id: targetLoc.location_id,
+            location_name: targetLoc.location_name,
+            parent_location_id: targetLoc.parent_location_id ?? null,
+          }
+        : null,
+    };
+  });
 
   return { orders, locationMap, generatedAt: nowIso };
 }
