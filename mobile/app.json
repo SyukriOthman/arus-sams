@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Arus-SAMS",
+    "slug": "arus-sams-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "my.edu.unimas.arussams"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f172a",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "my.edu.unimas.arussams"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Arus-SAMS uses the camera to scan asset QR codes and take audit photos.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Arus-SAMS needs access to your photos to scan a QR code from an image or set your profile picture.",
+          "cameraPermission": "Arus-SAMS uses the camera to take audit photos."
+        }
+      ],
+      "expo-font"
+    ],
+    "scheme": "arussams",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
