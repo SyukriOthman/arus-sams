@@ -28,8 +28,8 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
 
 | # | Module | Status | Files |
 |---|---|---|---|
-| N1 | Move Assets: scan the room QR, then each asset (flood and normal moves) | ✅ needs testing on a phone | `src/app/(app)/move.tsx`, `src/features/move/*`, continuous mode in `src/features/audit/QrScanner.tsx` |
-| N2 | Return Assets: scan the Home Room QR, then each evacuated asset | ✅ needs testing on a phone | `src/app/(app)/return.tsx`, `src/features/return/*`, scanning shared with N1 in `src/features/move/RoomScan.tsx` |
+| N1 | Move Assets: scan the room QR, then each asset (flood and normal moves) | ✅ tested on a phone; Asset Teacher approval and the not-a-safe-zone warning still to test | `src/app/(app)/move.tsx`, `src/features/move/*`, continuous mode in `src/features/audit/QrScanner.tsx` |
+| N2 | Return Assets: scan the Home Room QR, then each evacuated asset | ✅ tested on a phone | `src/app/(app)/return.tsx`, `src/features/return/*`, scanning shared with N1 in `src/features/move/RoomScan.tsx` |
 
 **Move Assets rules**
 - Room QR format is `{school code}-LOC-{location_id}` (e.g. `YBA1346-LOC-00012`). Labels are printed in the web
