@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import type { Role, Staff } from '@/types/database';
 import { MOBILE_ROLES, normalizeRole } from './roles';
+import { signOutThisDevice } from './signOut';
 
 // Replaces the PWA's useArusAuth hook.
 // FIX vs PWA: the PWA kept a copy of the staff row in localStorage ("demo_session") and
@@ -53,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSession(s);
           setStaff(res.staff);
         } else {
-          await supabase.auth.signOut();
+          await signOutThisDevice(supabase.auth);
         }
       }
       setLoading(false);
@@ -81,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!data.user) return 'Sign-in failed. Please try again.';
     const res = await fetchStaff(data.user.id);
     if (!res.staff) {
-      await supabase.auth.signOut();
+      await signOutThisDevice(supabase.auth);
       return res.error;
     }
     setSession(data.session);
@@ -90,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    await signOutThisDevice(supabase.auth);
     setSession(null);
     setStaff(null);
   }, []);

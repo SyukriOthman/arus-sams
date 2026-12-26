@@ -99,6 +99,8 @@ School Profile editing, iHYDRO simulator. Superadmin accounts are told to use th
 ### Fixes applied while porting (differences from the PWA)
 - Real Supabase session saved in SecureStore (iOS Keychain / Android Keystore), restored on app start.
   The PWA stored a copy of the staff row in `localStorage` ("demo_session").
+- FIX vs PWA: signing out ends the sign-in on this phone only (`src/features/auth/signOut.ts`). It used to end the
+  account's sign-in on every device, and the web dashboard then showed empty lists.
 - ~~Flood alert banner fixes~~: the banner was removed in Sarawak_Refactoring (see above).
 - Telemetry and staff queries use `.maybeSingle()` so "no rows" is not treated as an error.
 - Audit date and time use the phone's local time. The PWA used the UTC date, so audits before 8am
