@@ -211,6 +211,18 @@ export default function LocationTreeNode({
           </button>
         )}
 
+        {isRoom && onPrintQr && (
+          <button
+            type="button"
+            onClick={() => onPrintQr([node])}
+            title="Print room QR label"
+            aria-label="Print room QR label"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            <QrCodeIcon className="w-4 h-4" />
+          </button>
+        )}
+
         {compact ? (
           <>
             <button
@@ -306,114 +318,6 @@ export default function LocationTreeNode({
           )}
 
           <div className="flex-1 min-w-0">
-<<<<<<< HEAD
-            {/* Name + badges row */}
-            <div className="flex items-center flex-wrap gap-2">
-              <span className="font-bold text-slate-800">{node.location_name}</span>
-              <Badge variant={TYPE_VARIANTS[node.location_type]}>
-                {node.location_type}
-              </Badge>
-
-              {isRoom && node.is_safe_zone && (
-                <Badge variant="active" icon={ShieldCheckIcon}>
-                  Safe Zone
-                </Badge>
-              )}
-
-              {isGroundRisk && !node.is_safe_zone && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                  <ExclamationTriangleIcon className="w-3 h-3" />
-                  Flood-Risk Level
-                </span>
-              )}
-
-              {totalAssets > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
-                  <CubeIcon className="w-3 h-3 text-slate-500" />
-                  {totalAssets} {totalAssets === 1 ? 'Asset' : 'Assets'}
-                </span>
-              )}
-
-              {tempAssets > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full">
-                  +{tempAssets} Evacuated Here
-                </span>
-              )}
-            </div>
-
-            {/* Elevation info */}
-            <div className="text-[11px] mt-1.5 text-slate-500 font-medium flex flex-wrap items-center gap-2">
-              <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">
-                Offset: +{node.elevation_offset}cm
-              </span>
-              <span className="w-1 h-1 bg-slate-300 rounded-full" />
-              <span
-                className={`font-bold ${
-                  cumulative >= SAFE_ZONE_THRESHOLD_CM ? 'text-teal-600' : 'text-slate-600'
-                }`}
-              >
-                Absolute: {cumulative}cm
-              </span>
-            </div>
-
-            {/* Action buttons */}
-            {canEdit && (
-              <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-slate-100">
-                {node.location_type !== 'room' && (
-                  <Button
-                    onClick={() => onAddChild(node)}
-                    variant="secondary"
-                    className="h-8 px-3 text-[11px] font-bold"
-                  >
-                    <PlusIcon className="w-3.5 h-3.5" />
-                    {node.location_type === 'block' ? 'Add Floor' : 'Add Room'}
-                  </Button>
-                )}
-
-                {isRoom && (
-                  <Button
-                    onClick={handleToggleSafeZone}
-                    variant={node.is_safe_zone ? 'primary' : 'secondary'}
-                    className={`h-8 px-3 text-[11px] font-bold ${
-                      node.is_safe_zone ? 'bg-teal-600 text-white' : ''
-                    }`}
-                  >
-                    <CheckCircleIcon className="w-3.5 h-3.5" />
-                    {node.is_safe_zone ? 'Safe Zone' : 'Set Safe'}
-                  </Button>
-                )}
-
-                {isRoom && onPrintQr && (
-                  <Button
-                    onClick={() => onPrintQr([node])}
-                    variant="secondary"
-                    className="h-8 px-3 text-[11px] font-bold"
-                  >
-                    <QrCodeIcon className="w-3.5 h-3.5" />
-                    Print QR
-                  </Button>
-                )}
-
-                <Button
-                  onClick={() => onEditNode(node)}
-                  variant="secondary"
-                  className="h-8 px-3 text-[11px] font-bold"
-                >
-                  <PencilSquareIcon className="w-3.5 h-3.5" />
-                  Edit
-                </Button>
-
-                <Button
-                  onClick={handleDelete}
-                  variant="danger"
-                  className="h-8 px-3 text-[11px] font-bold"
-                >
-                  <TrashIcon className="w-3.5 h-3.5" />
-                  Delete
-                </Button>
-              </div>
-            )}
-=======
             <MetadataChips
               node={node}
               cumulative={cumulative}
@@ -423,7 +327,6 @@ export default function LocationTreeNode({
               tempAssets={tempAssets}
             />
             {renderActions(false)}
->>>>>>> f32c822 (feat(evacuation): add capacity-aware routing and protect-in-place support)
           </div>
         </div>
 
@@ -439,6 +342,7 @@ export default function LocationTreeNode({
                 onReload={onReload}
                 onAddChild={onAddChild}
                 onEditNode={onEditNode}
+                onPrintQr={onPrintQr}
                 canEdit={canEdit}
               />
             ))}
@@ -457,6 +361,7 @@ export default function LocationTreeNode({
                 onReload={onReload}
                 onAddChild={onAddChild}
                 onEditNode={onEditNode}
+                onPrintQr={onPrintQr}
                 canEdit={canEdit}
               />
             ))}

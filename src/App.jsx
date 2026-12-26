@@ -30,6 +30,7 @@ import EvacuationTracker from "./features/telemetry/EvacuationTracker";
 import AssetMasterList from "./features/assets/AssetMasterList";
 import AssetMoveRequests from "./features/assets/AssetMoveRequests";
 import AssetRegistration from "./pages/AssetRegistration";
+import AssetsByLocation from "./pages/AssetsByLocation";
 import WebAudit from "./pages/WebAudit";
 
 // Utilities
@@ -152,6 +153,9 @@ function App() {
               userRole={userRole}
               navigate={navigate}
             />
+          )}
+          {currentTab === "assets-by-location" && (
+            <AssetsByLocation schoolId={userSchoolId} />
           )}
           {currentTab === "asset-move-requests" && (
             <AssetMoveRequests schoolId={userSchoolId} userRole={userRole} />

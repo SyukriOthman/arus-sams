@@ -6,6 +6,7 @@ import {
   MapPinIcon,
   QrCodeIcon,
   BuildingOfficeIcon,
+  BuildingOffice2Icon,
   UsersIcon,
   ArchiveBoxIcon,
   PencilSquareIcon,
@@ -35,6 +36,12 @@ const NAV_ITEMS = [
     label: "Master Asset List",
     icon: ArchiveBoxIcon,
     allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+  },
+  {
+    id: "assets-by-location",
+    label: "Assets by Location",
+    icon: BuildingOffice2Icon,
+    allowedRoles: ["headmaster", "asset_teacher"],
   },
   {
     id: "asset-move-requests",
