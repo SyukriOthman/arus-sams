@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { getCaller, staffChangeError } from "../_shared/staffAccess.ts"
 
 // 1. Setup CORS so your React app is allowed to communicate with this function
 const corsHeaders = {
@@ -37,6 +38,15 @@ serve(async (req) => {
       phoneNo,         // Might be undefined (from AddStaffModal)
       profilePicUrl    // Might be undefined (from AdminAddStaffForm)
     } = await req.json()
+
+    // Only the Ministry, or a Headmaster for their own school
+    const denied = staffChangeError(await getCaller(req, supabaseAdmin), { role, school_id: schoolId ?? null })
+    if (denied) {
+      return new Response(
+        JSON.stringify({ error: denied }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+      )
+    }
 
     // 5. Create the user securely in the Auth Vault
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
