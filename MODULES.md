@@ -112,6 +112,8 @@ School Profile editing, iHYDRO simulator. Superadmin accounts are told to use th
 - QR "Download PNG" becomes "Share PNG" (share sheet) and printing uses the phone's print dialog.
 - A disposal request is only saved if the asset's status is still the one on screen, so an old list cannot overwrite
   a newer status (the PWA does not check).
+- Every live-update subscription has its own channel name (`src/lib/realtime.ts`). Opening both Evacuation Tasks and
+  School Profile used to crash, because both show the task board on the same channel.
 - Badge "success" variant now has a style (the PWA used it without defining it).
 
 ### Scraper-dependent code

@@ -37,9 +37,9 @@ export default function ReturnAssets({ actor }: { actor: MoveActor }) {
     if (focused) load();
   }, [focused, load]);
 
-  // Live updates. Kept while the screen is mounted, so reopening it quickly cannot reuse a closing channel.
+  // Live updates while the screen is mounted.
   useEffect(() => {
-    const offAssets = subscribeAssetUpdates(schoolId, load, 'return-assets');
+    const offAssets = subscribeAssetUpdates(schoolId, load);
     const offOrders = subscribeEvacuationOrders(schoolId, 'return-orders', load);
     return () => {
       offAssets();

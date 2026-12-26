@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { uniqueChannelName } from '@/lib/realtime';
 import type { EvacuationLocation, EvacuationOrder, EvacuationStatus } from '@/types/database';
 
 // Data access for the evacuation workflow added in the PWA Sarawak_Refactoring branch
@@ -31,7 +32,7 @@ export async function fetchActiveEmergency(schoolId: string): Promise<boolean> {
 /** Realtime: calls `onChange` whenever this school's evacuation orders change. */
 export function subscribeEvacuationOrders(schoolId: string, channelName: string, onChange: () => void) {
   const channel = supabase
-    .channel(`${channelName}-${schoolId}`)
+    .channel(uniqueChannelName(`${channelName}-${schoolId}`))
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'evacuation_orders', filter: `school_id=eq.${schoolId}` },

@@ -1,5 +1,6 @@
 import { decode } from 'base64-arraybuffer';
 import { supabase } from '@/lib/supabase';
+import { uniqueChannelName } from '@/lib/realtime';
 import { buildLocationPaths } from '@/lib/format';
 import type { Asset } from '@/types/database';
 import { buildDisposalRequest, DISPOSAL_BUCKET, disposalEvidencePath } from './disposal';
@@ -93,11 +94,10 @@ export async function saveGeneratedQr(params: {
   if (counterError) throw counterError;
 }
 
-/** Realtime: PWA AssetMasterList listens for UPDATEs to this school's assets and reloads.
- * Each screen needs its own channel name, because screens stay mounted in the drawer. */
-export function subscribeAssetUpdates(schoolId: string, onChange: () => void, channelName = 'assets-master') {
+/** Realtime: PWA AssetMasterList listens for UPDATEs to this school's assets and reloads. */
+export function subscribeAssetUpdates(schoolId: string, onChange: () => void) {
   const channel = supabase
-    .channel(`${channelName}-${schoolId}`)
+    .channel(uniqueChannelName(`assets-master-${schoolId}`))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'assets', filter: `school_id=eq.${schoolId}` }, () => onChange())
     .subscribe();
   return () => {
