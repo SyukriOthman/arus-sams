@@ -3,6 +3,7 @@
 
 /* 2. Import Tailwind v4 */
 @import "tailwindcss";
+@source not "../mobile";
 
 /* 3. Configure Theme Tokens Directly in CSS */
 @theme {

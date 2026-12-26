@@ -1,16 +1,31 @@
-# React + Vite
+# Arus-SAMS
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+School Asset Management and Flood Mitigation System for Malaysian primary schools. Two apps share one Supabase
+database.
 
-Currently, two official plugins are available:
+| App | Folder | For | Built with |
+|---|---|---|---|
+| Web dashboard | `src/` | Admin work: assets, locations, approvals, Ministry | React, Vite |
+| Mobile app | `mobile/` | Field work: scanning, audits, flood evacuation | React Native, Expo |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Database functions are in `supabase/`. The flood data program is in `src/ihydro/` and runs on GitHub Actions.
 
-## React Compiler
+## Run the web dashboard
+```bash
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run the mobile app
+```bash
+cd mobile
+npm install
+npx expo start
+```
+First copy `mobile/.env.example` to `mobile/.env` and fill it in. See [mobile/README.md](mobile/README.md).
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Rules for both apps
+- Each app has its own `package.json`. Install packages inside the app that needs them.
+- Never commit `.env`. The `service_role` key must never be in either app.
+- The room QR format is in `src/utils/roomQr.js` and `mobile/src/features/move/roomQr.ts`. Change both together.
+- Both apps use the same database, so a database change must work for both.
