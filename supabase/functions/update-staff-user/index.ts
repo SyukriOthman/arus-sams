@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { getCaller, staffChangeError } from "../_shared/staffAccess.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,6 +37,22 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ error: "User ID is required" }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
+    }
+
+    // Only the Ministry, or a Headmaster for their own school
+    const caller = await getCaller(req, supabaseAdmin)
+    const { data: existing, error: existingError } = await supabaseAdmin
+      .from('staff')
+      .select('role, school_id')
+      .eq('id', userId)
+      .maybeSingle()
+    if (existingError) throw existingError
+    const denied = staffChangeError(caller, { role, school_id: schoolId ?? null }, existing)
+    if (denied) {
+      return new Response(
+        JSON.stringify({ error: denied }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
       )
     }
 
