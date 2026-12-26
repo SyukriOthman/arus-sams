@@ -38,6 +38,12 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
   temporary location even if the plan chose another room; the home room is kept. A room that is not a safe zone shows a warning.
 - An asset that is not on the evacuation list is added as an evacuated order. The database only lets Headmasters
   and Asset Teachers add orders, so a Standard Teacher is told to ask one of them.
+- **Protect in Place** (rule F24): in a flood move, an asset with `is_movable` false shows a popup with its reason before
+  anything is saved: Cancel or Move Anyway. No popup for normal moves, for Return, or for an asset already evacuated.
+- **Full Safe Zone** (rule F21): in a flood move, the room card shows the places used and warns when the Safe Zone is full.
+  It never blocks. Every asset recorded in the room counts against `locations.max_capacity`, as in
+  `generate_evacuation_plan`. Counted when the room is scanned and again after each saved asset. If the count fails, the
+  move is still saved. Both rules are tested in `tests/evacuation.test.ts`; not tested on a phone yet.
 - **Normal move**: Asset Teachers need a move request approved by the Headmaster for that room. The Headmaster can move
   directly; it is still saved in `asset_move_requests`.
 - Needs internet. The offline queue is not built yet.
@@ -79,6 +85,10 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred to F
   **Confirm Evacuation** (RPC `generate_evacuation_plan`); the Live Evacuation Task Board shows under the cards.
 - **Evacuation Task Board**: Priority Score, criticality and price on each task, progress bar, origin-room filter, Hide Evacuated, Moving Now / Release /
   Mark Evacuated, Sync Now, End Evacuation (stand-down) for Headmaster and Asset Teacher, live updates.
+- **Protect-in-Place Assets** (web `9b48031`): listed with the reason under the task board. In School Profile the section
+  also shows without an evacuation. Marking an asset as not movable stays on the web.
+  FIX vs PWA: if this list cannot be loaded, the task board still works. FIX vs PWA: starting a task warns first if
+  its asset was marked Protect in Place after the list was made.
 
 ### Where the branch and an earlier mobile fix overlapped
 Rule used: follow the PWA branch, and keep a mobile fix only where it fixes a real bug.

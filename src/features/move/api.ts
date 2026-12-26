@@ -1,6 +1,8 @@
 import { supabase } from '@/lib/supabase';
 import { buildLocationPaths } from '@/lib/format';
 import type { EvacuationStatus, LocationRow, MoveRequest, Role } from '@/types/database';
+import { confirmFloodMove, type FloodMovable } from '@/features/evacuation/protectInPlace';
+import { readRoomSpace, spaceNote, type RoomSpace } from './capacity';
 import { isRoomQr, parseRoomQr } from './roomQr';
 
 // Data access for "Move Assets": scan the destination room, then the assets placed in it.
@@ -11,22 +13,21 @@ import { isRoomQr, parseRoomQr } from './roomQr';
 
 export type MoveMode = 'flood' | 'routine';
 
-export type MoveRoom = { locationId: number; name: string; path: string; isSafeZone: boolean };
+export type MoveRoom = { locationId: number; name: string; path: string; isSafeZone: boolean; maxCapacity?: number | null };
 
 export type ScannedRoom = { room: MoveRoom; locationPaths: Record<number, string> };
 
-export type MoveSession = ScannedRoom & { mode: MoveMode };
+/** `space` is null when there is no Safe Zone limit to show. */
+export type MoveSession = ScannedRoom & { mode: MoveMode; space: RoomSpace | null };
 
 export type MoveActor = { id: string; name: string; role: Role; schoolId: string };
 
-export type MoveResult = { assetName: string; qrId: string; note: string };
+export type MoveResult = { assetName: string; qrId: string; note: string; space: RoomSpace | null };
 
-type MoveAsset = {
+type MoveAsset = FloodMovable & {
   asset_id: string;
-  asset_name: string;
   status: string | null;
   location_id: number | null;
-  home_location_id: number | null;
 };
 
 /** Like fetchActiveEmergency, but throws: a failed check must never look like "no flood". */
@@ -48,7 +49,7 @@ export async function findScannedRoom(roomQr: string, schoolId: string): Promise
   }
   const { data, error } = await supabase
     .from('locations')
-    .select('location_id, school_id, parent_location_id, location_name, location_type, elevation_offset, is_safe_zone')
+    .select('location_id, school_id, parent_location_id, location_name, location_type, elevation_offset, is_safe_zone, max_capacity')
     .eq('school_id', schoolId);
   if (error) throw error;
 
@@ -65,8 +66,23 @@ export async function findScannedRoom(roomQr: string, schoolId: string): Promise
       name: room.location_name,
       path: locationPaths[locationId] ?? room.location_name,
       isSafeZone: Boolean(room.is_safe_zone),
+      maxCapacity: room.max_capacity,
     },
   };
+}
+
+/** Free space in a Safe Zone during a Flood Move (rule F21). A failed count never stops a move. */
+function checkSpace(room: MoveRoom, mode: MoveMode, schoolId: string): Promise<RoomSpace | null> {
+  if (mode !== 'flood') return Promise.resolve(null);
+  return readRoomSpace(room, async () => {
+    const { count, error } = await supabase
+      .from('assets')
+      .select('asset_id', { count: 'exact', head: true })
+      .eq('school_id', schoolId)
+      .eq('location_id', room.locationId);
+    if (error || count == null) throw error ?? new Error('No count returned.');
+    return count;
+  });
 }
 
 /**
@@ -78,16 +94,23 @@ export async function startMoveSession(roomQr: string, actor: MoveActor): Promis
   if (!flood && actor.role === 'standard_teacher') {
     throw new Error('No flood evacuation is active. Ask an Asset Teacher to move this asset.');
   }
-  return { ...scanned, mode: flood ? 'flood' : 'routine' };
+  const mode: MoveMode = flood ? 'flood' : 'routine';
+  return { ...scanned, mode, space: await checkSpace(scanned.room, mode, actor.schoolId) };
 }
 
-export async function moveScannedAsset(assetQr: string, session: MoveSession, actor: MoveActor): Promise<MoveResult> {
+/** `askProtectInPlace` shows the Protect-in-Place warning (rule F24, Flood Moves only). */
+export async function moveScannedAsset(
+  assetQr: string,
+  session: MoveSession,
+  actor: MoveActor,
+  askProtectInPlace: (message: string) => Promise<boolean>,
+): Promise<MoveResult> {
   if (isRoomQr(assetQr)) {
     throw new Error('That is a room QR code. Tap "Change Room" to move assets into another room.');
   }
   const { data, error } = await supabase
     .from('assets')
-    .select('asset_id, asset_name, status, location_id, home_location_id')
+    .select('asset_id, asset_name, status, location_id, home_location_id, is_movable, immovable_reason')
     .eq('qr_code_id', assetQr)
     .eq('school_id', actor.schoolId)
     .maybeSingle();
@@ -97,8 +120,16 @@ export async function moveScannedAsset(assetQr: string, session: MoveSession, ac
   const asset = data as MoveAsset;
   if (asset.status === 'Disposed') throw new Error(`${asset.asset_name} is already disposed.`);
 
+  if (session.mode === 'flood') {
+    assertNotAlreadyThere(asset, session.room);
+    if (!(await confirmFloodMove(asset, askProtectInPlace))) {
+      throw new Error(`Cancelled. ${asset.asset_name} stays in its room (Protect in Place).`);
+    }
+  }
   const note = session.mode === 'flood' ? await moveForFlood(asset, session, actor) : await moveRoutine(asset, session, actor);
-  return { assetName: asset.asset_name, qrId: assetQr, note };
+  // Counted again after every asset, so scans from other phones are included.
+  const space = await checkSpace(session.room, session.mode, actor.schoolId);
+  return { assetName: asset.asset_name, qrId: assetQr, note: note + spaceNote(space), space };
 }
 
 // ── Flood move ──────────────────────────────────────────────────────────────
@@ -114,6 +145,15 @@ async function updateOrder(orderId: string, from: EvacuationStatus[], fields: Re
   if (!data?.length) throw new Error('This task was changed by someone else. Scan the asset again.');
 }
 
+function assertNotAlreadyThere(asset: MoveAsset, room: MoveRoom) {
+  if (asset.location_id !== room.locationId) return;
+  throw new Error(
+    asset.home_location_id != null
+      ? `${asset.asset_name} is already recorded in ${room.name}.`
+      : `${room.name} is the original room of ${asset.asset_name}. Scan the room you moved it to.`,
+  );
+}
+
 async function moveForFlood(asset: MoveAsset, { room }: MoveSession, actor: MoveActor): Promise<string> {
   const { data, error } = await supabase
     .from('evacuation_orders')
@@ -124,14 +164,6 @@ async function moveForFlood(asset: MoveAsset, { room }: MoveSession, actor: Move
     .limit(1);
   if (error) throw error;
   const order = data?.[0] as { order_id: string; status: EvacuationStatus } | undefined;
-
-  if (asset.location_id === room.locationId) {
-    throw new Error(
-      asset.home_location_id != null
-        ? `${asset.asset_name} is already recorded in ${room.name}.`
-        : `${room.name} is the original room of ${asset.asset_name}. Scan the room you moved it to.`,
-    );
-  }
 
   const placed = { status: 'evacuated', target_location_id: room.locationId, handled_by_name: actor.name };
 

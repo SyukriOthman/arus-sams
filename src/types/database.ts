@@ -55,6 +55,9 @@ export type Asset = {
   /** Set while the asset sits in a safe zone after an evacuation; the room it came from. */
   home_location_id?: number | null;
   criticality_level?: number | null;
+  /** False = Protect in Place: not on the Evacuation List. Set on the web. */
+  is_movable?: boolean | null;
+  immovable_reason?: string | null;
   /** Headmaster's justification, then the Ministry's remarks or rejection reason. */
   disposal_remarks?: string | null;
   school_id: string;
@@ -69,6 +72,8 @@ export type LocationRow = {
   location_type: 'block' | 'floor' | 'room';
   elevation_offset: number | null;
   is_safe_zone: boolean | null;
+  /** How many assets the room can hold. */
+  max_capacity: number | null;
 };
 
 export type MoveRequest = {
@@ -119,7 +124,13 @@ export type EvacuationOrder = {
   handled_by_name: string | null;
   created_at: string | null;
   updated_at: string | null;
-  assets: { asset_name: string | null; criticality_level: number | null; acquisition_price: number | null } | null;
+  assets: {
+    asset_name: string | null;
+    criticality_level: number | null;
+    acquisition_price: number | null;
+    is_movable: boolean | null;
+    immovable_reason: string | null;
+  } | null;
   from_location: EvacuationLocation | null;
   target_location: EvacuationLocation | null;
 };

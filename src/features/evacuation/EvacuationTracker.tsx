@@ -19,7 +19,11 @@ import {
   onEvacuationGenerated,
   setOrderStatus,
   subscribeEvacuationOrders,
+  type ProtectInPlaceAsset,
 } from './api';
+import { askProtectInPlace } from './askProtectInPlace';
+import { confirmFloodMove } from './protectInPlace';
+import ProtectInPlaceList from './ProtectInPlaceList';
 
 // Port of PWA features/telemetry/EvacuationTracker.jsx (Sarawak_Refactoring):
 // "Live Evacuation Task Board" with live multi-teacher sync, claim ("Moving Now") / release /
@@ -39,6 +43,7 @@ export default function EvacuationTracker({
 }) {
   const [orders, setOrders] = useState<EvacuationOrder[]>([]);
   const [locationMap, setLocationMap] = useState<Record<number, EvacuationLocation>>({});
+  const [protectInPlace, setProtectInPlace] = useState<ProtectInPlaceAsset[] | null>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -58,6 +63,7 @@ export default function EvacuationTracker({
       const board = await fetchEvacuationBoard(schoolId);
       setOrders(board.orders);
       setLocationMap(board.locationMap);
+      setProtectInPlace(board.protectInPlace);
     } catch {
       setActionError('Failed to load live evacuation orders. Please refresh.');
     } finally {
@@ -76,7 +82,14 @@ export default function EvacuationTracker({
     };
   }, [schoolId, fetchOrders]);
 
-  const handleStatusChange = async (orderId: string, nextStatus: EvacuationStatus) => {
+  const handleStatusChange = async (order: EvacuationOrder, nextStatus: EvacuationStatus) => {
+    const orderId = order.order_id;
+    // FIX vs PWA: warn if the asset was marked Protect in Place after the list was made. Asked once, when the task starts.
+    if (order.status === 'pending' && order.assets) {
+      const { asset_name, is_movable, immovable_reason } = order.assets;
+      const asset = { asset_name: asset_name || 'This asset', is_movable, immovable_reason };
+      if (!(await confirmFloodMove(asset, askProtectInPlace))) return;
+    }
     setUpdatingId(orderId);
     setActionError(null);
     const assignedName = nextStatus === 'pending' ? null : displayName;
@@ -125,17 +138,21 @@ export default function EvacuationTracker({
     [orders, selectedRoom, hideEvacuated],
   );
 
-  if (loading && orders.length === 0) return <LoadingText text="Loading live evacuation task list..." />;
+  if (loading && orders.length === 0 && !protectInPlace?.length) return <LoadingText text="Loading live evacuation task list..." />;
 
   if (orders.length === 0) {
-    if (!showWhenEmpty) return null;
+    const protectList = <ProtectInPlaceList assets={protectInPlace} locationMap={locationMap} />;
+    if (!showWhenEmpty) return protectList;
     return (
-      <Card style={styles.emptyCard}>
-        <Ionicons name="shield-checkmark-outline" size={28} color={colors.emerald600} />
-        <Text style={styles.emptyTitle}>No active evacuation</Text>
-        <Text style={styles.emptyText}>Evacuation tasks appear here when the Headmaster or Asset Teacher confirms an evacuation.</Text>
-        {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
-      </Card>
+      <View style={{ gap: 14 }}>
+        <Card style={styles.emptyCard}>
+          <Ionicons name="shield-checkmark-outline" size={28} color={colors.emerald600} />
+          <Text style={styles.emptyTitle}>No active evacuation</Text>
+          <Text style={styles.emptyText}>Evacuation tasks appear here when the Headmaster or Asset Teacher confirms an evacuation.</Text>
+          {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
+        </Card>
+        {protectList}
+      </View>
     );
   }
 
@@ -254,6 +271,8 @@ export default function EvacuationTracker({
           ))
         )}
       </Card>
+
+      <ProtectInPlaceList assets={protectInPlace} locationMap={locationMap} />
     </View>
   );
 }
@@ -276,7 +295,7 @@ function OrderRow({
   order: EvacuationOrder;
   locationMap: Record<number, EvacuationLocation>;
   updating: boolean;
-  onChange: (orderId: string, next: EvacuationStatus) => void;
+  onChange: (order: EvacuationOrder, next: EvacuationStatus) => void;
 }) {
   const isEvacuated = order.status === 'evacuated';
   const isInProgress = order.status === 'in_progress';
@@ -367,11 +386,11 @@ function OrderRow({
               variant="secondary"
               compact
               disabled={updating}
-              onPress={() => onChange(order.order_id, 'in_progress')}
+              onPress={() => onChange(order, 'in_progress')}
               style={{ flex: 1 }}
             />
           ) : (
-            <Pressable onPress={() => onChange(order.order_id, 'pending')} disabled={updating} style={styles.release} hitSlop={6}>
+            <Pressable onPress={() => onChange(order, 'pending')} disabled={updating} style={styles.release} hitSlop={6}>
               <Text style={styles.releaseText}>Release</Text>
             </Pressable>
           )}
@@ -380,7 +399,7 @@ function OrderRow({
             icon="checkmark-circle-outline"
             compact
             disabled={updating}
-            onPress={() => onChange(order.order_id, 'evacuated')}
+            onPress={() => onChange(order, 'evacuated')}
             style={{ flex: 1 }}
           />
         </View>

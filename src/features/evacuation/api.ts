@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { uniqueChannelName } from '@/lib/realtime';
-import type { EvacuationLocation, EvacuationOrder, EvacuationStatus } from '@/types/database';
+import type { Asset, EvacuationLocation, EvacuationOrder, EvacuationStatus } from '@/types/database';
 
 // Data access for the evacuation workflow added in the PWA Sarawak_Refactoring branch
 // (features/telemetry/EvacuationTracker.jsx, useFloodDashboard.js and Sidebar.jsx).
@@ -44,16 +44,23 @@ export function subscribeEvacuationOrders(schoolId: string, channelName: string,
   };
 }
 
-export type EvacuationBoard = { orders: EvacuationOrder[]; locationMap: Record<number, EvacuationLocation> };
+export type ProtectInPlaceAsset = Pick<Asset, 'asset_id' | 'asset_name' | 'qr_code_id' | 'location_id' | 'immovable_reason'>;
+
+export type EvacuationBoard = {
+  orders: EvacuationOrder[];
+  locationMap: Record<number, EvacuationLocation>;
+  /** Null when only this list could not be loaded. */
+  protectInPlace: ProtectInPlaceAsset[] | null;
+};
 
 /** Port of fetchOrders in PWA EvacuationTracker.jsx (current wave only). */
 export async function fetchEvacuationBoard(schoolId: string): Promise<EvacuationBoard> {
-  const [ordersRes, locationsRes] = await Promise.all([
+  const [ordersRes, locationsRes, protectRes] = await Promise.all([
     supabase
       .from('evacuation_orders')
       .select(
         `order_id, asset_id, priority_rank, mcda_score, status, handled_by_name, created_at, updated_at,
-         assets ( asset_name, criticality_level, acquisition_price ),
+         assets ( asset_name, criticality_level, acquisition_price, is_movable, immovable_reason ),
          from_location:locations!evacuation_orders_from_location_id_fkey ( location_id, location_name, parent_location_id ),
          target_location:locations!evacuation_orders_target_location_id_fkey ( location_id, location_name, parent_location_id )`,
       )
@@ -62,9 +69,18 @@ export async function fetchEvacuationBoard(schoolId: string): Promise<Evacuation
       .neq('status', 'returned') // hide orders whose assets have been returned home
       .order('priority_rank', { ascending: true }),
     supabase.from('locations').select('location_id, location_name, parent_location_id').eq('school_id', schoolId),
+    supabase
+      .from('assets')
+      .select('asset_id, asset_name, qr_code_id, location_id, immovable_reason')
+      .eq('school_id', schoolId)
+      .eq('is_movable', false)
+      .in('status', ['Active', 'Safe'])
+      .order('asset_name', { ascending: true }),
   ]);
   if (ordersRes.error) throw ordersRes.error;
   if (locationsRes.error) throw locationsRes.error;
+  // FIX vs PWA: a failed Protect-in-Place read does not hide the task board.
+  const protectInPlace = protectRes.error ? null : ((protectRes.data ?? []) as ProtectInPlaceAsset[]);
 
   const rawOrders = (ordersRes.data ?? []) as unknown as EvacuationOrder[];
   const ms = (o: EvacuationOrder) => (o.created_at ? new Date(o.created_at).getTime() : 0);
@@ -84,7 +100,7 @@ export async function fetchEvacuationBoard(schoolId: string): Promise<Evacuation
   ((locationsRes.data ?? []) as EvacuationLocation[]).forEach((loc) => {
     locationMap[loc.location_id] = loc;
   });
-  return { orders, locationMap };
+  return { orders, locationMap, protectInPlace };
 }
 
 /** Port of handleStatusChange in PWA EvacuationTracker.jsx. */

@@ -27,6 +27,8 @@
 Move Assets is in the menu for `headmaster` and `asset_teacher`, and for `standard_teacher` only during an evacuation.
 Return Assets only saves when the scanned room is the asset's Home Room, and is blocked during an evacuation.
 There is no return without scanning on mobile.
+Protect-in-Place assets (`assets.is_movable` = false) are listed in School Profile (also with no evacuation) and Evacuation Tasks. A Flood Move
+warns before moving one, and warns when a Safe Zone is full (`locations.max_capacity`). Neither blocks the move.
 Evacuation Tasks is only in the menu while the school has pending or in-progress evacuation orders.
 Role checks live in `src/features/auth/roles.ts`. Drawer items in `src/components/DrawerContent.tsx`.
 
@@ -78,7 +80,7 @@ Supabase Edge Function; if so, change only that function.
 
 ## Verify before finishing any change
 ```bash
-npm test                                            # disposal, return and audit rules (tests/)
+npm test                                            # disposal, return, audit and evacuation rules (tests/)
 npx tsc --noEmit                                    # typecheck
 npx expo export --platform android --output-dir /tmp/check   # bundle check
 ```
