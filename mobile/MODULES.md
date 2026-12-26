@@ -1,7 +1,7 @@
 # Arus-SAMS Mobile: module progress tracker
 
 This app is a React Native (Expo SDK 58 + TypeScript) port of the **mobile screens that already
-exist in the PWA** (`../arus-sams`). It follows the **`Sarawak-Refactoring`** branch of
+exist in the PWA** (now in the repo root, `../src`). It follows the **`Sarawak-Refactoring`** branch of
 `SyukriOthman/arus-sams`, not the old fork; the first port was from `9622da4`. New FYP2 features are listed at the
 bottom and are **not built yet** on purpose.
 

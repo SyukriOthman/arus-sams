@@ -22,3 +22,16 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Private notes, kept on one computer
+START-HERE.md
+GLOSSARY.md
+CLAUDE.local.md
+/docs/
+/mobile/docs/
+.claude/

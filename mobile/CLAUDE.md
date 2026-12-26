@@ -3,7 +3,7 @@
 ## What this is
 - Native mobile app for **Arus-SAMS** (School Asset Management and Flood Mitigation System), UNIMAS FYP.
 - Built with **Expo SDK 58 + React Native 0.88 + TypeScript + Expo Router**.
-- It is the FYP2 replacement for the mobile side of the PWA in `../arus-sams` (React + Vite).
+- It is the FYP2 replacement for the mobile side of the PWA in the repo root, `../src` (React + Vite).
   It follows the **`Sarawak-Refactoring`** branch of `SyukriOthman/arus-sams`, not the old fork. First port was from commit `9622da4`.
 - Same **Supabase** project as the web app (shared schema, Auth and Row-Level Security). Never use the service role key in this app.
 - Progress, what was ported, fixes, and what is NOT built yet: **see `MODULES.md`** and update it when you finish work.

@@ -1,7 +1,7 @@
 # Arus-SAMS Mobile
 
 React Native (Expo) mobile app for Arus-SAMS, ported from the mobile screens of the PWA
-(`Sarawak_Refactoring` branch of the web repo). It uses the same Supabase backend as the web dashboard.
+(the web dashboard in this repo). It uses the same Supabase backend as the web dashboard.
 
 ## What's in it
 - Login and forgot password with the PWA's new look (school staff only; Ministry accounts use the web dashboard)
@@ -26,7 +26,7 @@ See `MODULES.md` for module status, the fixes made while porting, and the FYP2 f
    ```
 3. Create your environment file. Copy `.env.example` to a new file named `.env`, then set
    `EXPO_PUBLIC_SUPABASE_ANON_KEY` to the same anon key the web app uses
-   (it's in `../arus-sams/src/supabaseClient.js`). Optionally set `EXPO_PUBLIC_WEB_URL` to the
+   (it's in `../src/supabaseClient.js`). Optionally set `EXPO_PUBLIC_WEB_URL` to the
    deployed web dashboard so password-reset emails open its Update Password page.
 4. Check typing:
    ```bash
