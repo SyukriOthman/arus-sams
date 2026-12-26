@@ -21,6 +21,9 @@ export const isDisposalOpen = (s?: string | null) => isDisposalRequested(s) || i
 export const isPending = (s?: string | null) => isAuditRequested(s) || isDisposalRequested(s);
 export const isInRepair = (s?: string | null) => s === 'Under Maintenance' || s === 'Broken';
 export const isDisposed = (s?: string | null) => s === 'Disposed';
+/** An Audit never changes these statuses (rule D4). */
+export const DISPOSAL_LOCKED_STATUSES = ['Disposal Requested', 'Disposal Approved', 'Disposed'] as const;
+export const isDisposalLocked = (s?: string | null) => isDisposalOpen(s) || isDisposed(s);
 export const isLost = (s?: string | null) => s === 'Lost';
 export const isWrittenOff = (s?: string | null) => isLost(s) || isDisposed(s);
 /** Asset moved to a safe zone by an evacuation (its original room is kept in home_location_id). */

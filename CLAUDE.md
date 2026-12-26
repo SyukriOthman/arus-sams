@@ -78,7 +78,7 @@ Supabase Edge Function; if so, change only that function.
 
 ## Verify before finishing any change
 ```bash
-npm test                                            # disposal and return rules (tests/)
+npm test                                            # disposal, return and audit rules (tests/)
 npx tsc --noEmit                                    # typecheck
 npx expo export --platform android --output-dir /tmp/check   # bundle check
 ```

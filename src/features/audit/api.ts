@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { buildLocationPaths, localDateString, localTimeString } from '@/lib/format';
 import { isRoomQr } from '@/features/move/roomQr';
 import type { AssetCondition, Staff, UsageStatus } from '@/types/database';
-import { STATUS_AFTER_AUDIT } from './constants';
+import { applyAuditStatus, NOT_DISPOSAL_LOCKED } from './rules';
 
 export type AuditAsset = {
   asset_id: string;
@@ -97,10 +97,23 @@ export async function submitAudit(params: {
   ]);
   if (insErr) throw insErr;
 
-  const newStatus = STATUS_AFTER_AUDIT[condition] ?? asset.status;
-  if (newStatus && newStatus !== asset.status) {
-    await supabase.from('assets').update({ status: newStatus }).eq('asset_id', asset.asset_id);
-  }
+  // FIX vs PWA: the database checks the status while updating, so a disposal status is never overwritten,
+  // even if it was set after the scan.
+  const keptStatus = await applyAuditStatus(condition, asset.status, {
+    updateStatus: async (newStatus) => {
+      const { data } = await supabase
+        .from('assets')
+        .update({ status: newStatus })
+        .eq('asset_id', asset.asset_id)
+        .or(NOT_DISPOSAL_LOCKED)
+        .select('asset_id');
+      return Boolean(data?.length);
+    },
+    readStatus: async () => {
+      const { data } = await supabase.from('assets').select('status').eq('asset_id', asset.asset_id).maybeSingle();
+      return data?.status ?? null;
+    },
+  });
 
   try {
     await supabase.from('log_history').insert([
@@ -115,7 +128,7 @@ export async function submitAudit(params: {
     // Logging failure does not block the audit (same as the PWA).
   }
 
-  return { inspectionDate, inspectionTime, photoUploaded: !!photoUrl };
+  return { inspectionDate, inspectionTime, photoUploaded: !!photoUrl, keptStatus };
 }
 
 /** Port of fetchRecentAudits in PWA MobileAudit.jsx (this user's audits today, latest 8). */

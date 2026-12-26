@@ -48,7 +48,13 @@ export default function AuditScreen() {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState<{ assetName: string; qrId: string | null; condition: string; time: string } | null>(null);
+  const [submitted, setSubmitted] = useState<{
+    assetName: string;
+    qrId: string | null;
+    condition: string;
+    time: string;
+    keptStatus: string | null;
+  } | null>(null);
   const [formKey, setFormKey] = useState(0);
 
   const [recentAudits, setRecentAudits] = useState<RecentAudit[]>([]);
@@ -140,6 +146,7 @@ export default function AuditScreen() {
         qrId: asset.qr_code_id,
         condition: values.condition,
         time: `${res.inspectionDate} ${res.inspectionTime}`,
+        keptStatus: res.keptStatus,
       });
     } catch (e) {
       setSubmitError('Failed to save audit: ' + (e as Error).message);
@@ -168,6 +175,9 @@ export default function AuditScreen() {
               <View style={[styles.pill, { backgroundColor: badge.bg }]}>
                 <Text style={[styles.pillText, { color: badge.text }]}>{submitted.condition}</Text>
               </View>
+              {submitted.keptStatus ? (
+                <Text style={styles.keptStatus}>Audit saved. The status stays {submitted.keptStatus}.</Text>
+              ) : null}
             </View>
             <View style={styles.row}>
               <Button title="Scan Next" icon="camera-outline" onPress={handleReset} style={{ flex: 1 }} compact />
@@ -488,4 +498,5 @@ const styles = StyleSheet.create({
   successInfo: { backgroundColor: colors.slate50, borderRadius: radius.lg, padding: 14, gap: 6 },
   pill: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: 12, paddingVertical: 4, marginTop: 4 },
   pillText: { fontSize: 12, fontWeight: '700' },
+  keptStatus: { fontSize: 13, color: colors.slate600 },
 });

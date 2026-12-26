@@ -33,12 +33,3 @@ export const CONDITION_BADGE: Record<string, { bg: string; text: string }> = {
 
 export const conditionDot = (c?: string | null) =>
   CONDITIONS.find((x) => x.value === c)?.dot ?? colors.slate400;
-
-// Asset lifecycle status set after an audit (same mapping as the PWA).
-export const STATUS_AFTER_AUDIT: Partial<Record<AssetCondition, string>> = {
-  Good: 'Active',
-  'Needs Maintenance': 'Under Maintenance',
-  Damaged: 'Under Maintenance',
-  Missing: 'Lost',
-  // 'Recommended for Disposal' keeps the current status (disposal is approved on the web).
-};
