@@ -73,6 +73,8 @@ serve(async (req) => {
       role: role,
       ic_number: icNumber,
       school_id: schoolId,
+      must_change_password: true,
+      telegram_link_token: crypto.randomUUID(),
     }
 
     // Only append these fields if the React form actually sent them

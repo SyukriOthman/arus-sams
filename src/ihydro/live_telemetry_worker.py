@@ -1,7 +1,7 @@
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
@@ -96,6 +96,130 @@ def determine_status(water_level, normal, alert, warning, danger):
     else:
         return 'normal'
 
+def get_threshold_for_status(station, status):
+    """Returns the threshold level matching an alert, warning, or danger tier."""
+    if status == "danger":
+        return station["danger_level"]
+    elif status == "warning":
+        return station["warning_level"]
+    elif status == "alert":
+        return station["alert_level"]
+    return None
+
+def _parse_iso_datetime(value):
+    if not value:
+        return None
+    normalized = str(value).replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(normalized)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+def should_skip_flood_alert(school_id, tier, now_utc=None):
+    """
+    Deduplication check: returns True if there is already a flood_alerts row
+    for (school_id, tier) that is either pending_verification OR broadcast
+    within the last 2 hours.
+    """
+    current_time = now_utc or datetime.now(timezone.utc)
+    cutoff = current_time - timedelta(hours=2)
+
+    existing = (
+        supabase.table("flood_alerts")
+        .select("id, status, created_at")
+        .eq("school_id", school_id)
+        .eq("tier", tier)
+        .in_("status", ["pending_verification", "broadcast"])
+        .order("created_at", desc=True)
+        .limit(10)
+        .execute()
+    )
+
+    for row in existing.data or []:
+        if row.get("status") == "pending_verification":
+            return True
+        if row.get("status") == "broadcast":
+            created_at = _parse_iso_datetime(row.get("created_at"))
+            if created_at and created_at >= cutoff:
+                return True
+
+    return False
+
+def notify_headmaster_for_alert(alert_id):
+    """Best-effort call to dispatch-flood-alert to ping headmaster(s) on Telegram."""
+    if not alert_id or not SUPABASE_URL or not SUPABASE_KEY:
+        return
+
+    url = f"{SUPABASE_URL.rstrip('/')}/functions/v1/dispatch-flood-alert"
+    headers = {
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "apikey": SUPABASE_KEY,
+        "Content-Type": "application/json",
+    }
+    internal_secret = os.getenv("FLOOD_ALERT_INTERNAL_SECRET")
+    if internal_secret:
+        headers["x-internal-secret"] = internal_secret
+
+    try:
+        res = requests.post(
+            url,
+            headers=headers,
+            json={"mode": "notify_headmaster", "alert_id": str(alert_id)},
+            timeout=15,
+        )
+        if 200 <= res.status_code < 300:
+            print(f"[OK] Notified headmaster(s) for flood alert {alert_id}.")
+        else:
+            print(
+                f"[WARN] Headmaster ping for alert {alert_id} returned "
+                f"HTTP {res.status_code}: {res.text[:200]}"
+            )
+    except Exception as e:
+        print(f"[WARN] Failed to notify headmaster(s) for alert {alert_id}: {e}")
+
+def maybe_create_flood_alerts(station, current_water_level, current_status, school_ids):
+    """Inserts pending_verification flood_alerts rows for schools assigned to a station."""
+    if current_status not in ("alert", "warning", "danger") or not school_ids:
+        return
+
+    threshold_m = get_threshold_for_status(station, current_status)
+    message = (
+        f"{current_status.upper()} water level at {station['station_name']}: "
+        f"{current_water_level:.2f}m (threshold: {threshold_m:.2f}m)."
+    )
+
+    for school_id in school_ids:
+        try:
+            if should_skip_flood_alert(school_id, current_status):
+                print(
+                    f"[DEDUP] Skipping {current_status.upper()} flood alert for school {school_id} "
+                    f"(pending or broadcast within 2h)."
+                )
+                continue
+
+            insert_res = supabase.table("flood_alerts").insert({
+                "school_id": school_id,
+                "status": "pending_verification",
+                "tier": current_status,
+                "station_id": station["station_id"],
+                "station_name": station["station_name"],
+                "water_level_m": current_water_level,
+                "threshold_m": threshold_m,
+                "message": message,
+            }).execute()
+
+            print(
+                f"[ALERT] Queued {current_status.upper()} flood alert for school {school_id} "
+                f"({station['station_name']} at {current_water_level:.2f}m)."
+            )
+
+            alert_id = insert_res.data[0].get("id") if insert_res.data else None
+            if alert_id:
+                notify_headmaster_for_alert(alert_id)
+        except Exception as e:
+            print(f"[WARN] Failed to create flood alert for school {school_id}: {e}")
+
 def get_emergency_station_ids():
     """Finds mapped stations whose latest water_data status is alert, warning, or danger."""
     response = supabase.table("school_station").select("station_id").execute()
@@ -125,15 +249,36 @@ def run_telemetry_pipeline(target_school_id=None, target_station_ids=None):
     """
     if target_school_id:
         mode_text = f"for School ID: {target_school_id}"
-        response = supabase.table("school_station").select("station_id").eq("school_id", target_school_id).execute()
-        active_station_ids = list({row['station_id'] for row in response.data})
+        response = (
+            supabase.table("school_station")
+            .select("school_id, station_id")
+            .eq("school_id", target_school_id)
+            .execute()
+        )
+        mapping_rows = response.data or []
+        active_station_ids = list({row['station_id'] for row in mapping_rows})
     elif target_station_ids:
         mode_text = f"(10-MIN EMERGENCY QUICK CHECK: {len(target_station_ids)} station(s))"
+        response = (
+            supabase.table("school_station")
+            .select("school_id, station_id")
+            .in_("station_id", target_station_ids)
+            .execute()
+        )
+        mapping_rows = response.data or []
         active_station_ids = target_station_ids
     else:
         mode_text = "(30-MIN ALL SCHOOLS MASTER SYNC)"
-        response = supabase.table("school_station").select("station_id").execute()
-        active_station_ids = list({row['station_id'] for row in response.data})
+        response = supabase.table("school_station").select("school_id, station_id").execute()
+        mapping_rows = response.data or []
+        active_station_ids = list({row['station_id'] for row in mapping_rows})
+
+    station_to_schools = {}
+    for row in mapping_rows:
+        st_id = row["station_id"]
+        sc_id = row["school_id"]
+        station_to_schools.setdefault(st_id, set()).add(sc_id)
+    station_to_schools = {k: list(v) for k, v in station_to_schools.items()}
 
     print(f"[PIPE] Starting Arus-SAMS Telemetry Pipeline {mode_text}...")
 
@@ -173,9 +318,16 @@ def run_telemetry_pipeline(target_school_id=None, target_station_ids=None):
                 "water_level": current_water_level,
                 "status": current_status
             }).execute()
-            
+
             print(f"[OK] Logged {station_name}: {current_status.upper()} at {current_water_level}m")
             inserted_count += 1
+
+            maybe_create_flood_alerts(
+                station,
+                current_water_level,
+                current_status,
+                station_to_schools.get(station["station_id"], []),
+            )
         else:
             print(f"[WARN] Warning: {station_name} was offline or not found on iHYDRO today.")
 

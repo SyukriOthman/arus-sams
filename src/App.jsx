@@ -1,5 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "./supabaseClient";
+import {
+  BellAlertIcon,
+  ArrowRightIcon,
+} from "@heroicons/react/24/outline";
 
 // --- 1. HOOKS & CONTEXT ---
 import { useArusAuth } from "./hooks/useArusAuth";
@@ -11,6 +15,7 @@ import TopMobileBar from "./components/TopMobileBar";
 // --- 3. FEATURE MODULES ---
 // Auth Identity
 import Auth from "./features/auth/Auth";
+import AccountActivation from "./features/auth/AccountActivation";
 import UserProfile from "./features/auth/UserProfile";
 import ForgotPassword from "./features/auth/ForgotPassword";
 import UpdatePassword from "./features/auth/UpdatePassword";
@@ -24,6 +29,8 @@ import SchoolProfile from "./components/SchoolProfile";
 
 // Telemetry (iHYDRO)
 import EvacuationTracker from "./features/telemetry/EvacuationTracker";
+import FloodAlertsView from "./features/alerts/FloodAlertsView";
+import { getHighestSeverityAlert } from "./features/alerts/floodAlertHelpers";
 
 // --- 4. LEGACY COMPONENTS & PAGES ---
 // Asset Management
@@ -35,6 +42,18 @@ import WebAudit from "./pages/WebAudit";
 
 // Utilities
 import LocationManager from "./pages/LocationManager";
+
+async function queryPendingFloodAlerts(schoolId) {
+  if (!schoolId) return [];
+  const { data, error } = await supabase
+    .from("flood_alerts")
+    .select("id, tier, station_name, water_level_m, threshold_m, created_at")
+    .eq("school_id", schoolId)
+    .eq("status", "pending_verification")
+    .order("created_at", { ascending: false });
+  if (error || !data) return [];
+  return data;
+}
 
 function isRecoveryUrl() {
   if (typeof window === "undefined") return false;
@@ -57,15 +76,19 @@ function App() {
     isRecoveryUrl()
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pendingAlerts, setPendingAlerts] = useState([]);
 
   // Bring in all the complex logic from our Custom Hook
   const {
     session,
     userRole,
     userSchoolId,
+    mustChangePassword,
+    authChecking,
     handleDemoLogin,
     handleSignOut,
     handleSessionUpdate,
+    handleActivationComplete,
   } = useArusAuth(setCurrentTab);
 
   // Listen for Supabase PASSWORD_RECOVERY event when user arrives from email link
@@ -81,6 +104,57 @@ function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  const canManageFloodAlerts = Boolean(
+    session &&
+      !mustChangePassword &&
+      !authChecking &&
+      userSchoolId &&
+      (userRole === "headmaster" || userRole === "superadmin")
+  );
+
+  const activePendingAlerts = canManageFloodAlerts ? pendingAlerts : [];
+  const topAlert = getHighestSeverityAlert(activePendingAlerts);
+
+  const refreshGlobalPendingAlerts = useCallback(async () => {
+    if (!canManageFloodAlerts || !userSchoolId) return;
+    const rows = await queryPendingFloodAlerts(userSchoolId);
+    setPendingAlerts(rows);
+  }, [canManageFloodAlerts, userSchoolId]);
+
+  // Global pending flood-alert listener for Sidebar badge + sticky top banner
+  useEffect(() => {
+    if (!canManageFloodAlerts || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadPendingAlerts() {
+      const rows = await queryPendingFloodAlerts(userSchoolId);
+      if (!cancelled) setPendingAlerts(rows);
+    }
+
+    loadPendingAlerts();
+
+    const channel = supabase
+      .channel(`global-flood-alerts-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "flood_alerts",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadPendingAlerts();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canManageFloodAlerts, userSchoolId]);
 
   const navigate = (tab) => {
     // Clean up URL path & recovery flag when returning to normal login
@@ -105,6 +179,46 @@ function App() {
     return <Auth onDemoLogin={handleDemoLogin} navigate={navigate} />;
   }
 
+  // --- VERIFY ACCOUNT STATUS BEFORE SHOWING DASHBOARD ---
+  if (authChecking) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50 gap-3">
+        <div className="w-9 h-9 border-4 border-teal-600 border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm font-semibold text-slate-600">
+          Verifying account status...
+        </p>
+      </div>
+    );
+  }
+
+  // --- ACCOUNT ACTIVATION GUARD (BLOCKS MAIN DASHBOARD UNTIL COMPLETE) ---
+  if (mustChangePassword) {
+    return (
+      <AccountActivation
+        session={session}
+        onSessionUpdate={handleSessionUpdate}
+        onActivationComplete={handleActivationComplete}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  const topTier = String(topAlert?.tier || "alert").toLowerCase();
+  const bannerStyle =
+    topTier === "danger"
+      ? "bg-red-600 text-white border-b border-red-700"
+      : topTier === "warning"
+      ? "bg-orange-500 text-white border-b border-orange-600"
+      : "bg-amber-400 text-slate-900 border-b border-amber-500";
+  const bannerBadgeStyle =
+    topTier === "alert"
+      ? "bg-slate-900/15 text-slate-900 border-slate-900/20"
+      : "bg-white/20 text-white border-white/30";
+  const bannerButtonStyle =
+    topTier === "alert"
+      ? "bg-slate-900 hover:bg-slate-800 text-white"
+      : "bg-white hover:bg-slate-100 text-slate-900";
+
   // --- MAIN UI RENDER (AUTHENTICATED) ---
   return (
     <div className="flex h-screen bg-slate-50 font-sans relative overflow-hidden">
@@ -117,11 +231,49 @@ function App() {
         handleSignOut={handleSignOut}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
+        pendingAlertsCount={activePendingAlerts.length}
       />
 
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 overflow-y-auto">
         <TopMobileBar setSidebarOpen={setSidebarOpen} />
+
+        {/* GLOBAL STICKY PENDING FLOOD ALERT BANNER */}
+        {activePendingAlerts.length > 0 &&
+          topAlert &&
+          currentTab !== "flood-alerts" && (
+            <div className={`sticky top-0 z-20 px-4 md:px-10 py-2.5 shadow-md ${bannerStyle}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <BellAlertIcon className="w-5 h-5 shrink-0 animate-pulse" />
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border ${bannerBadgeStyle}`}
+                  >
+                    {topTier}
+                  </span>
+                  <span className="font-bold text-sm truncate">
+                    {topAlert.station_name}
+                  </span>
+                  <span className="font-mono text-xs font-semibold opacity-95">
+                    {Number(topAlert.water_level_m).toFixed(2)}m / threshold{" "}
+                    {Number(topAlert.threshold_m).toFixed(2)}m
+                  </span>
+                  <span className="text-xs font-semibold opacity-90">
+                    ({activePendingAlerts.length} pending)
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigate("flood-alerts")}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs shrink-0 ${bannerButtonStyle}`}
+                >
+                  Review Alerts
+                  <ArrowRightIcon className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
         <div className="p-4 md:p-10 pt-4 md:pt-16">
           {currentTab === "my-profile" && (
@@ -131,6 +283,14 @@ function App() {
             />
           )}
           {currentTab === "super-dashboard" && <SuperAdminDashboard />}
+          {currentTab === "flood-alerts" && (
+            <FloodAlertsView
+              schoolId={userSchoolId}
+              userRole={userRole}
+              onAlertsChanged={refreshGlobalPendingAlerts}
+              onNavigate={navigate}
+            />
+          )}
           {currentTab === "admin-management" && (
             <AdminDashboard
               schoolId={userSchoolId}

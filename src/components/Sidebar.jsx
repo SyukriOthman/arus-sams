@@ -15,6 +15,7 @@ import {
   XMarkIcon,
   ExclamationTriangleIcon,
   ArrowsRightLeftIcon,
+  BellAlertIcon,
 } from "@heroicons/react/24/outline";
 
 const NAV_ITEMS = [
@@ -36,6 +37,13 @@ const NAV_ITEMS = [
     label: "Master Asset List",
     icon: ArchiveBoxIcon,
     allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+  },
+  {
+    id: "flood-alerts",
+    label: "Flood Alerts",
+    icon: BellAlertIcon,
+    allowedRoles: ["headmaster", "superadmin"],
+    requiresSchoolId: true,
   },
   {
     id: "assets-by-location",
@@ -158,6 +166,7 @@ export default function Sidebar({
   handleSignOut,
   sidebarOpen,
   setSidebarOpen,
+  pendingAlertsCount = 0,
 }) {
   const role = session?.role || userRole || "";
   const activeSchoolId = schoolId || session?.school_id;
@@ -212,6 +221,7 @@ export default function Sidebar({
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     const hasRole = item.allowedRoles.includes(role);
     if (!hasRole) return false;
+    if (item.requiresSchoolId && !activeSchoolId) return false;
     if (item.requiresActiveEmergency && !emergencyState.active) return false;
     return true;
   });
@@ -347,6 +357,11 @@ export default function Sidebar({
                         }`}
                       >
                         {isDraftEmergency ? "Draft" : "Live"}
+                      </span>
+                    )}
+                    {item.id === "flood-alerts" && pendingAlertsCount > 0 && (
+                      <span className="bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full min-w-[22px] text-center shadow-xs">
+                        {pendingAlertsCount}
                       </span>
                     )}
                   </button>

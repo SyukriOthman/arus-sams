@@ -54,6 +54,7 @@ export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState("overview");
   const [processingAssetId, setProcessingAssetId] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [staffActionError, setStaffActionError] = useState("");
 
   const [decisionModal, setDecisionModal] = useState(null);
   const [decisionRemarks, setDecisionRemarks] = useState("");
@@ -142,21 +143,47 @@ export default function SuperAdminDashboard() {
 
   const handleDeleteStaff = async (staffId, staffName) => {
     const confirmDelete = window.confirm(
-      `Are you sure you want to permanently delete user ${staffName}?`
+      `Are you sure you want to permanently delete user ${staffName} and their login account?`
     );
     if (!confirmDelete) return;
 
-    const { error: dbError } = await supabase
-      .from("staff")
-      .delete()
-      .eq("id", staffId);
+    setStaffActionError("");
 
-    if (dbError) {
-      alert("Failed to delete user.\n\nError: " + dbError.message);
+    const { data, error } = await supabase.functions.invoke("delete-staff-user", {
+      body: { staff_id: staffId },
+    });
+
+    if (error || !data?.ok) {
+      let message = error?.message || data?.error || "Failed to delete user.";
+      let partialDelete = false;
+
+      try {
+        if (error?.context && typeof error.context.json === "function") {
+          const payload = await error.context.json();
+          if (typeof payload?.error === "string" && payload.error) {
+            message = payload.error;
+          } else if (payload?.error?.message) {
+            message = payload.error.message;
+          }
+          partialDelete = Boolean(payload?.partial_delete);
+        }
+      } catch {
+        // Keep fallback error message if response body is not JSON
+      }
+
+      setStaffActionError(
+        partialDelete
+          ? `${message} (The staff profile row was removed, but the login account still exists.)`
+          : message
+      );
+      if (partialDelete) {
+        await fetchSystemData();
+      }
       return;
     }
 
-    fetchSystemData();
+    showToast(`Deleted user ${staffName}.`);
+    await fetchSystemData();
   };
 
   const openDecisionModal = (asset, action) => {
@@ -240,6 +267,23 @@ export default function SuperAdminDashboard() {
         <div className="fixed top-4 right-4 z-50 px-5 py-3 bg-teal-600 text-white text-sm font-bold rounded-xl shadow-lg flex items-center gap-2">
           <CheckCircleIcon className="w-5 h-5 shrink-0" />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {staffActionError && (
+        <div className="flex items-start justify-between gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm font-semibold">
+          <div className="flex items-start gap-2.5">
+            <ExclamationTriangleIcon className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+            <span>{staffActionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStaffActionError("")}
+            aria-label="Dismiss error"
+            className="text-red-400 hover:text-red-600 cursor-pointer shrink-0"
+          >
+            <XMarkIcon className="w-5 h-5" />
+          </button>
         </div>
       )}
 

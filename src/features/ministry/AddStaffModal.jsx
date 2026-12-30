@@ -5,6 +5,8 @@ import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
 import Button from "../../components/ui/Button";
+import { functionErrorMessage } from "../../utils/staffAccounts";
+import { PASSWORD_HINT, cleanIc, cleanPhone, staffFormErrors } from "../../utils/staffForm";
 import {
   UserPlusIcon,
   CheckCircleIcon,
@@ -27,45 +29,35 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
   const [newRole, setNewRole] = useState("headmaster");
   const [selectedSchoolId, setSelectedSchoolId] = useState("");
 
+  const errors = staffFormErrors({
+    fullName: newFullName,
+    email: newEmail,
+    password: newPassword,
+    icNumber: newIcNumber,
+    phoneNo: newPhoneNo,
+    role: newRole,
+    schoolId: selectedSchoolId,
+  });
+  const isReady = Object.keys(errors).length === 0;
+  // Show a field's error only after something is typed in it.
+  const errorFor = (field, value) => (value ? errors[field] : undefined);
+
   const handleCreateStaff = async (e) => {
     e.preventDefault();
     setStaffFormError("");
 
-    if (!selectedSchoolId && newRole !== "superadmin") {
-      setStaffFormError("You must select a school for this user role.");
-      return;
-    }
-
-    const icRegex = /^\d{12}$/;
-    if (!icRegex.test(newIcNumber)) {
-      setStaffFormError("IC Number must be exactly 12 digits without dashes.");
-      return;
-    }
-
-    const cleanedPhone = newPhoneNo.replace(/[\s-]/g, "");
-    const phoneRegex = /^(\+?6?01\d{8,9}|0[2-9]\d{7,8})$/;
-    if (!phoneRegex.test(cleanedPhone)) {
-      setStaffFormError(
-        "Please enter a valid Malaysian phone number (e.g. 0123456789).",
-      );
-      return;
-    }
-
-    if (newPassword.length < 8 || newPassword.length > 15) {
-      setStaffFormError("Password must be between 8 and 15 characters.");
-      return;
-    }
+    if (!isReady) return;
 
     setStaffLoading(true);
 
     const { error } = await supabase.functions.invoke("create-staff-user", {
       body: {
-        email: newEmail,
+        email: newEmail.trim(),
         password: newPassword,
-        fullName: newFullName,
+        fullName: newFullName.trim(),
         role: newRole,
-        icNumber: newIcNumber,
-        phoneNo: cleanedPhone,
+        icNumber: cleanIc(newIcNumber),
+        phoneNo: cleanPhone(newPhoneNo),
         schoolId: newRole === "superadmin" ? null : selectedSchoolId,
       },
     });
@@ -73,23 +65,7 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
     setStaffLoading(false);
 
     if (error) {
-      let actualMessage = error.message;
-
-      try {
-        if (error.context && typeof error.context.json === "function") {
-          const contextError = await error.context.json();
-          actualMessage =
-            contextError?.error?.message ||
-            (typeof contextError?.error === "string"
-              ? contextError.error
-              : JSON.stringify(contextError?.error)) ||
-            actualMessage;
-        }
-      } catch (parseErr) {
-        console.error("Failed to parse error context:", parseErr);
-      }
-
-      setStaffFormError("Registration Error: " + actualMessage);
+      setStaffFormError("Registration Error: " + (await functionErrorMessage(error)));
     } else {
       refreshData();
       onClose();
@@ -164,6 +140,8 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
                 value={newIcNumber}
                 onChange={(e) => setNewIcNumber(e.target.value)}
                 placeholder="e.g. 040813130993"
+                hint="12 digits"
+                error={errorFor("icNumber", newIcNumber)}
               />
               <Input
                 label="Phone Number"
@@ -173,6 +151,7 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
                 value={newPhoneNo}
                 onChange={(e) => setNewPhoneNo(e.target.value)}
                 placeholder="e.g. 0123456789"
+                error={errorFor("phoneNo", newPhoneNo)}
               />
               <Select
                 label="System Role"
@@ -207,6 +186,7 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="teacher@school.edu.my"
+                  error={errorFor("email", newEmail)}
                 />
                 <Input
                   label="Temporary Password"
@@ -215,7 +195,8 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="8-15 characters"
+                  hint={PASSWORD_HINT}
+                  error={errorFor("password", newPassword)}
                   className="bg-red-50/30"
                 />
               </div>
@@ -225,11 +206,16 @@ export default function AddStaffModal({ schools, onClose, refreshData }) {
             </div>
 
             <div className="sticky bottom-0 bg-white z-20 pt-4 pb-1 border-t border-slate-100 mt-6">
+              {!isReady && (
+                <p className="mb-3 text-sm text-slate-500 text-right">
+                  Fill in every required field correctly to continue.
+                </p>
+              )}
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="secondary" onClick={onClose}>
                   Cancel
                 </Button>
-                <Button variant="primary" type="submit" disabled={staffLoading}>
+                <Button variant="primary" type="submit" disabled={staffLoading || !isReady}>
                   {staffLoading ? (
                     <>
                       <ArrowPathIcon className="w-5 h-5 animate-spin" />

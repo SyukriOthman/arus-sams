@@ -37,7 +37,9 @@ export default function Auth({ onDemoLogin, navigate }) {
     if (authData.user) {
       const { data: staffData, error: staffError } = await supabase
         .from("staff")
-        .select("id, role, full_name, school_id, email")
+        .select(
+          "id, role, full_name, school_id, email, must_change_password, telegram_chat_id, telegram_link_token, alert_opt_in, otp_sent_at"
+        )
         .eq("id", authData.user.id)
         .single();
 

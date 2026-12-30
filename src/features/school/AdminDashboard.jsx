@@ -1,58 +1,130 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../../supabaseClient";
 import AdminStaffTable from "./AdminStaffTable";
 import AdminAddStaffForm from "./AdminAddStaffForm";
 import AdminEditStaffForm from "./AdminEditStaffForm";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
-import { 
-  ClipboardDocumentListIcon, 
-  UserPlusIcon, 
-  MapPinIcon, 
-  ArrowRightIcon 
+import {
+  ClipboardDocumentListIcon,
+  UserPlusIcon,
+  MapPinIcon,
+  ArrowRightIcon,
+  ExclamationTriangleIcon,
+  CheckCircleIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
 
+async function extractFunctionError(error, fallbackMessage) {
+  let message = error?.message || fallbackMessage;
+  let partialDelete = false;
+  try {
+    if (error?.context && typeof error.context.json === "function") {
+      const payload = await error.context.json();
+      if (typeof payload?.error === "string" && payload.error) {
+        message = payload.error;
+      } else if (payload?.error?.message) {
+        message = payload.error.message;
+      }
+      partialDelete = Boolean(payload?.partial_delete);
+    }
+  } catch {
+    // Keep fallback message if response body is not JSON
+  }
+  return { message, partialDelete };
+}
+
+async function querySchoolName(schoolId) {
+  if (!schoolId) return null;
+  const { data, error } = await supabase
+    .from("schools")
+    .select("school_name")
+    .eq("school_id", schoolId)
+    .single();
+  return !error && data ? data.school_name : null;
+}
+
+async function queryStaffList(schoolId) {
+  if (!schoolId) return null;
+  const { data, error } = await supabase
+    .from("staff")
+    .select("*")
+    .eq("school_id", schoolId)
+    .order("full_name", { ascending: true });
+  return !error && data ? data : null;
+}
+
 const AdminDashboard = ({ schoolId, onNavigate }) => {
-  const [activeTab, setActiveTab] = useState("manage"); 
+  const [activeTab, setActiveTab] = useState("manage");
   const [staffList, setStaffList] = useState([]);
   const [schoolName, setSchoolName] = useState("");
   const [editingStaff, setEditingStaff] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteSuccess, setDeleteSuccess] = useState("");
+
+  const fetchStaffList = useCallback(async () => {
+    const data = await queryStaffList(schoolId);
+    if (data) setStaffList(data);
+  }, [schoolId]);
 
   useEffect(() => {
-    if (schoolId) fetchSchoolName();
-    if (activeTab === "manage") fetchStaffList();
+    if (!schoolId) return;
+    let cancelled = false;
+
+    async function load() {
+      const name = await querySchoolName(schoolId);
+      if (!cancelled && name) setSchoolName(name);
+
+      if (activeTab === "manage") {
+        const staff = await queryStaffList(schoolId);
+        if (!cancelled && staff) setStaffList(staff);
+      }
+    }
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
   }, [schoolId, activeTab]);
 
-  const fetchSchoolName = async () => {
-    if (!schoolId) return;
-    const { data, error } = await supabase
-      .from("schools")
-      .select("school_name")
-      .eq("school_id", schoolId)
-      .single();
-    if (!error && data) setSchoolName(data.school_name);
-  };
-
-  const fetchStaffList = async () => {
-    if (!schoolId) return;
-    const { data, error } = await supabase
-      .from("staff")
-      .select("*")
-      .eq("school_id", schoolId)
-      .order("full_name", { ascending: true });
-    if (!error && data) setStaffList(data);
-  };
+  useEffect(() => {
+    if (!deleteSuccess) return;
+    const timer = window.setTimeout(() => setDeleteSuccess(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [deleteSuccess]);
 
   const handleDeleteStaff = async (staffId, staffName) => {
-    const confirmDelete = window.confirm(`Are you sure you want to permanently delete ${staffName}'s access profile?`);
+    const confirmDelete = window.confirm(
+      `Are you sure you want to permanently delete ${staffName}'s access profile and login account?`
+    );
     if (!confirmDelete) return;
 
-    const { error } = await supabase.from("staff").delete().eq("id", staffId);
-    if (error) {
-      alert("Failed to delete staff: " + error.message);
-    } else {
-      fetchStaffList(); 
+    setDeleteError("");
+    setDeleteSuccess("");
+
+    const { data, error } = await supabase.functions.invoke("delete-staff-user", {
+      body: { staff_id: staffId },
+    });
+
+    if (error || !data?.ok) {
+      const { message, partialDelete } = await extractFunctionError(
+        error,
+        data?.error || "Failed to delete staff account."
+      );
+      setDeleteError(
+        partialDelete
+          ? `${message} (The staff profile row was removed, but the login account still exists.)`
+          : message
+      );
+      if (partialDelete) {
+        await fetchStaffList();
+      }
+      return;
     }
+
+    setDeleteSuccess(`Permanently deleted ${staffName}'s staff profile and login account.`);
+    await fetchStaffList();
   };
 
   const triggerEditMode = (staff) => {
@@ -115,6 +187,41 @@ const AdminDashboard = ({ schoolId, onNavigate }) => {
           Register New Staff
         </button>
       </div>
+
+      {/* STATUS BANNERS */}
+      {deleteError && (
+        <div className="flex items-start justify-between gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm font-semibold">
+          <div className="flex items-start gap-2.5">
+            <ExclamationTriangleIcon className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+            <span>{deleteError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeleteError("")}
+            aria-label="Dismiss error"
+            className="text-red-400 hover:text-red-600 cursor-pointer shrink-0"
+          >
+            <XMarkIcon className="w-5 h-5" />
+          </button>
+        </div>
+      )}
+
+      {deleteSuccess && (
+        <div className="flex items-center justify-between gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm font-semibold">
+          <div className="flex items-center gap-2.5">
+            <CheckCircleIcon className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>{deleteSuccess}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeleteSuccess("")}
+            aria-label="Dismiss message"
+            className="text-emerald-500 hover:text-emerald-700 cursor-pointer shrink-0"
+          >
+            <XMarkIcon className="w-5 h-5" />
+          </button>
+        </div>
+      )}
 
       {/* COMPONENTS RENDERING */}
       <div className="pt-2">

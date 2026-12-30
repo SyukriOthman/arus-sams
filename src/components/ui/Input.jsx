@@ -2,6 +2,8 @@ export default function Input({
   label,
   icon: Icon,
   rightElement,
+  hint,
+  error,
   className = "",
   ...props
 }) {
@@ -19,7 +21,8 @@ export default function Input({
         <input
           className={`w-full ${Icon ? "pl-11" : "px-4"} ${
             rightElement ? "pr-11" : "pr-4"
-          } py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm sm:text-[15px] placeholder:text-slate-400 focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 outline-none transition-all ${className}`}
+          } py-2.5 bg-white border ${error ? "border-red-400" : "border-slate-300"} rounded-xl text-slate-900 text-sm sm:text-[15px] placeholder:text-slate-400 focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 outline-none transition-all ${className}`}
+          aria-invalid={error ? true : undefined}
           {...props}
         />
         {rightElement && (
@@ -28,6 +31,11 @@ export default function Input({
           </div>
         )}
       </div>
+      {(error || hint) && (
+        <p className={`mt-1.5 text-xs ${error ? "font-semibold text-red-600" : "text-slate-500"}`}>
+          {error || hint}
+        </p>
+      )}
     </div>
   );
 }

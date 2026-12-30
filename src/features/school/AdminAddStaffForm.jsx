@@ -4,6 +4,8 @@ import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
 import Button from "../../components/ui/Button";
+import { functionErrorMessage } from "../../utils/staffAccounts";
+import { PASSWORD_HINT, cleanIc, cleanPhone, staffFormErrors } from "../../utils/staffForm";
 import { 
   UserPlusIcon, 
   CheckCircleIcon, 
@@ -20,11 +22,17 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
   const [avatarFile, setAvatarFile] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
 
+  const errors = staffFormErrors({ fullName, email, password, icNumber, phoneNo, role, schoolId });
+  const isReady = Object.keys(errors).length === 0;
+  // Show a field's error only after something is typed in it.
+  const errorFor = (field, value) => (value ? errors[field] : undefined);
+
   const handleRegisterStaff = async (e) => {
     e.preventDefault();
+    if (!isReady) return;
     setIsUploading(true);
 
-    const cleanIcNumber = icNumber.replace(/-/g, "");
+    const cleanIcNumber = cleanIc(icNumber);
 
     let finalProfilePicUrl = null;
     if (avatarFile) {
@@ -49,12 +57,12 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
 
     const { error } = await supabase.functions.invoke('create-staff-user', {
         body: {
-            email,
+            email: email.trim(),
             password,
-            fullName,
+            fullName: fullName.trim(),
             role,
             icNumber: cleanIcNumber,
-            phoneNo,
+            phoneNo: cleanPhone(phoneNo),
             schoolId,
             profilePicUrl: finalProfilePicUrl,
         }
@@ -62,20 +70,8 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
 
     setIsUploading(false);
 
-    // Step 3: Robust error extraction
     if (error) {
-        let actualMessage = error.message;
-        
-        try {
-          if (error.context && typeof error.context.json === 'function') {
-            const contextError = await error.context.json();
-            actualMessage = contextError?.error || actualMessage;
-          }
-        } catch (e) {
-          console.error("Failed to parse error context:", e);
-        }
-
-        alert("Registration Failed: " + actualMessage);
+        alert("Registration Failed: " + (await functionErrorMessage(error)));
     } else {
         alert("Comprehensive Staff Profile Registered Successfully!");
         onSuccess();
@@ -118,6 +114,7 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
             type="email" 
             value={email} 
             onChange={(e) => setEmail(e.target.value)} 
+            error={errorFor("email", email)}
             required 
           />
           <Input 
@@ -125,6 +122,8 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
             type="tel" 
             value={phoneNo} 
             onChange={(e) => setPhoneNo(e.target.value)} 
+            hint="e.g. 0123456789"
+            error={errorFor("phoneNo", phoneNo)}
             required 
           />
           <Input 
@@ -132,6 +131,8 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
             type="text" 
             value={icNumber} 
             onChange={(e) => setIcNumber(e.target.value)} 
+            hint="12 digits"
+            error={errorFor("icNumber", icNumber)}
             required 
           />
           <Input 
@@ -148,16 +149,21 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
             type="text" 
             value={password} 
             onChange={(e) => setPassword(e.target.value)} 
+            hint={PASSWORD_HINT}
+            error={errorFor("password", password)}
             required 
             className="bg-red-50/30"
           />
           <p className="mt-2 text-[10px] font-bold text-red-400 uppercase tracking-widest">High-Security Field</p>
         </div>
 
+        {!isReady && (
+          <p className="text-sm text-slate-500">Fill in every required field correctly to continue.</p>
+        )}
         <Button 
           variant="primary" 
           type="submit" 
-          disabled={isUploading} 
+          disabled={isUploading || !isReady} 
           className="w-full mt-6"
         >
           {isUploading ? (
