@@ -316,10 +316,8 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
   const isSuperadmin = userRole === "superadmin";
   const isHeadmaster = userRole === "headmaster";
   const canExecute = userRole === "headmaster" || userRole === "asset_teacher";
-  const canRequest =
-    userRole === "standard_teacher" ||
-    userRole === "asset_teacher" ||
-    userRole === "headmaster";
+  // A Standard Teacher asks the Asset Teacher in person.
+  const canRequest = userRole === "asset_teacher" || userRole === "headmaster";
 
   const showToast = useCallback((msg) => {
     setToast(msg);

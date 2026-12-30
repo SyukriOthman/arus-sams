@@ -55,12 +55,8 @@ const NAV_ITEMS = [
     id: "asset-move-requests",
     label: "Request Asset Move",
     icon: ArrowsRightLeftIcon,
-    allowedRoles: [
-      "headmaster",
-      "asset_teacher",
-      "standard_teacher",
-      "superadmin",
-    ],
+    // A Standard Teacher asks the Asset Teacher in person.
+    allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
   },
   {
     id: "asset-registration",
