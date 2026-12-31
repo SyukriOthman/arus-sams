@@ -106,8 +106,11 @@ export default function EditSchoolModal({ school, onClose, refreshData }) {
             <p className="text-sm text-slate-500">Update institutional details and geographic telemetry data.</p>
           </div>
           <button 
+            type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+            aria-label="Close modal"
+            title="Close modal"
+            className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             <XMarkIcon className="w-6 h-6" />
           </button>
@@ -186,8 +189,8 @@ export default function EditSchoolModal({ school, onClose, refreshData }) {
 
             <div className="pt-6 border-t border-slate-100">
               <div className="flex items-center gap-2 mb-4">
-                <MapPinIcon className="w-4 h-4 text-slate-400" />
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">School Coordinates</p>
+                <MapPinIcon className="w-4 h-4 text-slate-500" />
+                <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">School Coordinates</p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
                 <Input

@@ -3,6 +3,7 @@ import { supabase } from "../supabaseClient";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
+import PageHeader from "../components/ui/PageHeader";
 import EditAssetModal from "../features/assets/EditAssetModal";
 import {
   BuildingOffice2Icon,
@@ -442,60 +443,53 @@ export default function AssetsByLocation({ schoolId }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800">
-            Assets by Location
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Expand blocks, floors, and rooms to inspect asset distribution,
-            safe-zone capacity, and Protect-in-Place items.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="secondary" onClick={expandAll}>
-            Expand All
-          </Button>
-          <Button type="button" variant="secondary" onClick={collapseAll}>
-            Collapse All
-          </Button>
-        </div>
-      </div>
+    <div className="fade-in space-y-6">
+      <PageHeader
+        title="Assets by Location"
+        subtitle="Expand blocks, floors, and rooms to inspect asset distribution, safe-zone capacity, and Protect-in-Place items."
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={expandAll}>
+              Expand All
+            </Button>
+            <Button type="button" variant="secondary" onClick={collapseAll}>
+              Collapse All
+            </Button>
+          </>
+        }
+      />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">
+          <div className="text-xs font-semibold uppercase text-slate-600">
             Total Assets
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+          <div className="text-2xl font-bold tabular-nums-ops text-slate-900 mt-1">
             {kpis.totalAssets}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">
+          <div className="text-xs font-semibold uppercase text-slate-600">
             Protect-in-Place
           </div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">
+          <div className="text-2xl font-bold tabular-nums-ops text-amber-700 mt-1">
             {kpis.totalPip}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">
+          <div className="text-xs font-semibold uppercase text-slate-600">
             Safe Zones
           </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1">
+          <div className="text-2xl font-bold tabular-nums-ops text-emerald-700 mt-1">
             {kpis.safeZoneCount}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">
+          <div className="text-xs font-semibold uppercase text-slate-600">
             Safe-Zone Capacity
           </div>
-          <div className="text-2xl font-bold text-teal-700 mt-1">
+          <div className="text-2xl font-bold tabular-nums-ops text-teal-700 mt-1">
             {kpis.safeCapacityTotal}
           </div>
         </Card>
@@ -620,7 +614,7 @@ export default function AssetsByLocation({ schoolId }) {
                                 {floor.label}
                               </span>
                               {floor.elevation !== null && (
-                                <span className="text-xs font-mono text-slate-400">
+                                <span className="text-xs font-mono tabular-nums-ops text-slate-500">
                                   {floor.elevation >= 0 ? "+" : ""}
                                   {floor.elevation}m
                                 </span>
@@ -693,7 +687,7 @@ export default function AssetsByLocation({ schoolId }) {
                                     {isRoomOpen && (
                                       <div className="pl-14 pr-5 pb-4 overflow-x-auto">
                                         {room.assets.length === 0 ? (
-                                          <div className="py-3 text-xs text-slate-400 italic">
+                                          <div className="py-3 text-xs text-slate-500 italic">
                                             No assets currently assigned to this
                                             room.
                                           </div>

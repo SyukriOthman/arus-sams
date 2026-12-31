@@ -206,7 +206,7 @@ function QrModal({ asset, locationPath, schoolName, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
         onClick={onClose}
       />
       <div className="relative z-10 w-full max-w-sm">
@@ -214,8 +214,11 @@ function QrModal({ asset, locationPath, schoolName, onClose }) {
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
             <h2 className="text-base font-bold text-slate-800">Asset QR Code</h2>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              aria-label="Close QR modal"
+              title="Close QR modal"
+              className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <XMarkIcon className="w-5 h-5" />
             </button>
@@ -1138,7 +1141,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                           <div className="font-bold text-slate-900">
                             {assetObj?.asset_name || req.asset_id}
                           </div>
-                          <div className="text-slate-400">{req.asset_id}</div>
+                          <div className="text-slate-500">{req.asset_id}</div>
                         </td>
                         <td className="px-5 py-3.5 text-slate-700">
                           {locationPaths[req.from_location_id] || "Unassigned"}{" "}
@@ -1400,7 +1403,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                               {usage}
                             </Badge>
                           ) : (
-                            <span className="text-xs text-slate-400 italic">
+                            <span className="text-xs text-slate-500 italic">
                               Not audited
                             </span>
                           )}
@@ -1544,7 +1547,9 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                 <button
                   type="button"
                   onClick={closeDisposalModal}
-                  className="p-1 hover:bg-slate-200/70 rounded-full transition-colors"
+                  aria-label="Close disposal modal"
+                  title="Close disposal modal"
+                  className="p-1 hover:bg-slate-200/70 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <XMarkIcon className="w-5 h-5 text-slate-500" />
                 </button>
@@ -1592,7 +1597,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                             ? evidenceFile.name
                             : "Choose photo showing asset condition"}
                         </span>
-                        <span className="text-[11px] text-slate-400 mt-0.5">
+                        <span className="text-[11px] text-slate-500 mt-0.5">
                           PNG, JPG, or WEBP (auto-compressed before upload)
                         </span>
                         <input
@@ -1700,7 +1705,9 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                 <button
                   type="button"
                   onClick={() => setInfoModalAsset(null)}
-                  className="p-1 hover:bg-slate-200/70 rounded-full transition-colors"
+                  aria-label="Close disposal details modal"
+                  title="Close disposal details modal"
+                  className="p-1 hover:bg-slate-200/70 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <XMarkIcon className="w-5 h-5 text-slate-500" />
                 </button>

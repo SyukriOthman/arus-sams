@@ -1,6 +1,5 @@
 
 import Card from "../components/ui/Card";
-import Button from "../components/ui/Button";
 import { PhotoIcon, TrashIcon } from "@heroicons/react/24/outline";
 
 export default function AssetImageUpload({ imagePreview, setImagePreview, setImageFile, isReadOnly }) {
@@ -34,18 +33,21 @@ export default function AssetImageUpload({ imagePreview, setImagePreview, setIma
             className="w-full h-64 object-cover rounded-xl border-2 border-slate-200 shadow-sm" 
           />
           {!isReadOnly && (
-            <button 
+            <button
+              type="button"
               onClick={removeImage}
-              className="absolute top-3 right-3 p-2 bg-red-600 text-white rounded-full shadow-lg hover:bg-red-700 transition-colors"
+              aria-label="Remove asset image"
+              title="Remove asset image"
+              className="absolute top-3 right-3 p-2 bg-red-600 text-white rounded-md shadow-sm hover:bg-red-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-red-600"
             >
               <TrashIcon className="w-5 h-5" />
             </button>
           )}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 transition-colors hover:bg-slate-100/50">
-          <PhotoIcon className="w-12 h-12 text-slate-300 mb-3" />
-          <p className="text-xs text-slate-400 text-center px-6 leading-relaxed">
+        <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-slate-300 rounded-lg bg-slate-50 transition-colors hover:bg-slate-100/50">
+          <PhotoIcon className="w-12 h-12 text-slate-400 mb-3" />
+          <p className="text-xs text-slate-500 text-center px-6 leading-relaxed">
             Upload a clear photo of the asset. JPG or PNG, max 5MB.
           </p>
           {!isReadOnly && (

@@ -17,6 +17,7 @@ import Badge from '../components/ui/Badge'
 import Input from '../components/ui/Input'
 import Textarea from '../components/ui/Textarea'
 import Select from '../components/ui/Select'
+import PageHeader from '../components/ui/PageHeader'
 
 const CONDITIONS = [
   { value: 'Good', label: 'Good - Baik', badge: 'active' },
@@ -466,7 +467,7 @@ export default function WebAudit({ user }) {
                     <Badge variant={CONDITION_BADGE_VARIANT[a.asset_condition] || 'neutral'}>
                       {a.asset_condition}
                     </Badge>
-                    <span className="text-xs text-slate-400">{a.inspection_time}</span>
+                    <span className="text-xs tabular-nums-ops text-slate-500">{a.inspection_time}</span>
                   </div>
                 </div>
               ))}
@@ -479,23 +480,19 @@ export default function WebAudit({ user }) {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 fade-in">
-      <Card className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900">Asset QR Audit</h1>
-            <Badge variant="brand">Web Audit</Badge>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Look up an asset by code, QR image, or camera, then log usage and physical condition.
-          </p>
-        </div>
-        {recentAudits.length > 0 && !asset && (
-          <div className="shrink-0 flex items-center gap-2.5 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Today</span>
-            <span className="text-xl font-bold text-teal-700">{recentAudits.length}</span>
-          </div>
-        )}
-      </Card>
+      <PageHeader
+        title="Asset QR Audit"
+        badge={<Badge variant="brand">Web Audit</Badge>}
+        subtitle="Look up an asset by code, QR image, or camera, then log usage and physical condition."
+        actions={
+          recentAudits.length > 0 && !asset ? (
+            <div className="shrink-0 flex items-center gap-2.5 bg-slate-50 px-4 py-2 rounded-md border border-slate-200">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">Today</span>
+              <span className="text-xl font-bold tabular-nums-ops text-teal-700">{recentAudits.length}</span>
+            </div>
+          ) : null
+        }
+      />
 
       {!asset ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -622,7 +619,7 @@ export default function WebAudit({ user }) {
                 <Badge variant="brand">{recentAudits.length} logged</Badge>
               </div>
               {recentAudits.length === 0 ? (
-                <div className="p-6 text-sm text-slate-400">
+                <div className="p-6 text-sm text-slate-500">
                   No audits recorded yet today. Look up an asset on the left to start.
                 </div>
               ) : (
@@ -639,7 +636,7 @@ export default function WebAudit({ user }) {
                         <Badge variant={CONDITION_BADGE_VARIANT[a.asset_condition] || 'neutral'}>
                           {a.asset_condition}
                         </Badge>
-                        <p className="text-xs text-slate-400">{a.inspection_time}</p>
+                        <p className="text-xs tabular-nums-ops text-slate-500">{a.inspection_time}</p>
                       </div>
                     </div>
                   ))}
@@ -668,17 +665,17 @@ export default function WebAudit({ user }) {
 
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">Category</dt>
+                    <dt className="font-bold uppercase tracking-wider text-slate-600">Category</dt>
                     <dd className="text-slate-800 font-semibold mt-1">{asset.category || '—'}</dd>
                   </div>
                   <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">CSP Height</dt>
-                    <dd className="text-slate-800 font-semibold mt-1">
+                    <dt className="font-bold uppercase tracking-wider text-slate-600">CSP Height</dt>
+                    <dd className="text-slate-800 font-semibold tabular-nums-ops mt-1">
                       {asset.csp_height ? `${asset.csp_height} cm` : '—'}
                     </dd>
                   </div>
                   <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 col-span-2">
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">Location</dt>
+                    <dt className="font-bold uppercase tracking-wider text-slate-600">Location</dt>
                     <dd className="text-slate-800 font-semibold mt-1">{locationPath}</dd>
                   </div>
                 </dl>

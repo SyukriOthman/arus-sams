@@ -317,45 +317,45 @@ export default function SuperAdminDashboard() {
       <div className="flex gap-6 border-b border-slate-200 overflow-x-auto">
         <button
           onClick={() => setActiveTab("overview")}
-          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors ${
+          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
             activeTab === "overview"
-              ? "text-teal-600 border-b-4 border-teal-600"
-              : "text-slate-400 hover:text-slate-600"
+              ? "text-teal-700 border-b-4 border-teal-600"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Global Overview
         </button>
         <button
           onClick={() => setActiveTab("disposals")}
-          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors flex items-center gap-2 ${
+          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
             activeTab === "disposals"
-              ? "text-teal-600 border-b-4 border-teal-600"
-              : "text-slate-400 hover:text-slate-600"
+              ? "text-teal-700 border-b-4 border-teal-600"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           <span>Disposal Approvals</span>
           {pendingDisposalAssets.length > 0 && (
-            <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800">
+            <span className="px-2 py-0.5 text-xs font-bold tabular-nums-ops rounded-full bg-amber-100 text-amber-800">
               {pendingDisposalAssets.length}
             </span>
           )}
         </button>
         <button
           onClick={() => setActiveTab("schools")}
-          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors ${
+          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
             activeTab === "schools"
-              ? "text-teal-600 border-b-4 border-teal-600"
-              : "text-slate-400 hover:text-slate-600"
+              ? "text-teal-700 border-b-4 border-teal-600"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Schools Database
         </button>
         <button
           onClick={() => setActiveTab("staff")}
-          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors ${
+          className={`pb-3 font-bold text-lg whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
             activeTab === "staff"
-              ? "text-teal-600 border-b-4 border-teal-600"
-              : "text-slate-400 hover:text-slate-600"
+              ? "text-teal-700 border-b-4 border-teal-600"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Staff Directory
@@ -444,7 +444,7 @@ export default function SuperAdminDashboard() {
                               {asset.qr_code_id || asset.asset_id}
                             </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-700">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm tabular-nums-ops text-slate-700">
                             RM{" "}
                             {Number(
                               asset.acquisition_price || asset.purchase_price || 0
@@ -453,7 +453,7 @@ export default function SuperAdminDashboard() {
                           <td className="px-6 py-4 text-sm text-slate-700">
                             <div className="font-medium">{requesterName}</div>
                             {asset.disposal_requested_at && (
-                              <div className="text-xs text-slate-400">
+                              <div className="text-xs tabular-nums-ops text-slate-500">
                                 {new Date(
                                   asset.disposal_requested_at
                                 ).toLocaleDateString()}
@@ -463,7 +463,7 @@ export default function SuperAdminDashboard() {
                           <td className="px-6 py-4 text-xs text-slate-600 max-w-[240px]">
                             <div>
                               {asset.disposal_remarks || (
-                                <span className="italic text-slate-400">
+                                <span className="italic text-slate-500">
                                   No remarks provided
                                 </span>
                               )}
@@ -570,7 +570,9 @@ export default function SuperAdminDashboard() {
                 <button
                   type="button"
                   onClick={closeDecisionModal}
-                  className="p-1 hover:bg-slate-200/70 rounded-full transition-colors"
+                  aria-label="Close modal"
+                  title="Close modal"
+                  className="p-1 hover:bg-slate-200/70 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <XMarkIcon className="w-5 h-5 text-slate-500" />
                 </button>
@@ -578,7 +580,7 @@ export default function SuperAdminDashboard() {
 
               <form onSubmit={handleConfirmDecision} className="p-6 space-y-4">
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm space-y-1">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                     {schoolNameMap[decisionModal.asset.school_id] || "School"}
                   </div>
                   <div className="font-bold text-slate-900">

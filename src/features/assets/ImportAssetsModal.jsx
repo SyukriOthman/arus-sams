@@ -390,8 +390,11 @@ export default function ImportAssetsModal({ schoolId, onClose, onImportSuccess }
             </div>
             {!importing && (
               <button
+                type="button"
                 onClick={onClose}
-                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-200/70 text-slate-500"
+                aria-label="Close import modal"
+                title="Close import modal"
+                className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-slate-200/70 text-slate-500 hover:text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <XMarkIcon className="w-5 h-5" />
               </button>
@@ -587,7 +590,7 @@ export default function ImportAssetsModal({ schoolId, onClose, onImportSuccess }
                   <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-bold text-slate-600">
                     Preview ({analyzedRows.length} rows)
                   </div>
-                  <div className="max-h-52 overflow-y-auto">
+                  <div className="max-h-52 overflow-y-auto overflow-x-auto">
                     <table className="min-w-full text-left text-xs divide-y divide-slate-100">
                       <thead className="bg-slate-50/70 sticky top-0">
                         <tr>
@@ -608,7 +611,7 @@ export default function ImportAssetsModal({ schoolId, onClose, onImportSuccess }
                                 ? locationPaths[r.mappedLocId]
                                 : `Unassigned (${r.csvRoom || "None"})`}
                             </td>
-                            <td className="px-3 py-2 text-slate-700">{r.price.toLocaleString()}</td>
+                            <td className="px-3 py-2 tabular-nums-ops text-slate-700">{r.price.toLocaleString()}</td>
                             <td className="px-3 py-2">
                               {r.rowStatus === "ready" ? (
                                 <Badge variant="success">Ready</Badge>

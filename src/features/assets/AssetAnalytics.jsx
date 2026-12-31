@@ -51,7 +51,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
             <Squares2X2Icon className="w-4 h-4" /> Total
           </p>
-          <p className="text-3xl font-black text-slate-800 mt-1">{total}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-slate-800 mt-1">{total}</p>
         </div>
 
         {/* Operational */}
@@ -59,7 +59,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-green-700 uppercase tracking-wider flex items-center gap-1">
             <CheckCircleIcon className="w-4 h-4" /> Operational
           </p>
-          <p className="text-3xl font-black text-green-800 mt-1">{active}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-green-800 mt-1">{active}</p>
         </div>
 
         {/* Audit Requested */}
@@ -67,7 +67,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
             <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
           </p>
-          <p className="text-3xl font-black text-indigo-800 mt-1">{auditReq}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-indigo-800 mt-1">{auditReq}</p>
         </div>
 
         {/* Disposal Requested / Approved */}
@@ -75,7 +75,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-purple-700 uppercase tracking-wider flex items-center gap-1">
             <PaperAirplaneIcon className="w-4 h-4" /> Disposal Req
           </p>
-          <p className="text-3xl font-black text-purple-800 mt-1">{disposalReq}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-purple-800 mt-1">{disposalReq}</p>
         </div>
 
         {/* In Repair / Broken */}
@@ -83,7 +83,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1">
             <WrenchScrewdriverIcon className="w-4 h-4" /> In Repair
           </p>
-          <p className="text-3xl font-black text-amber-800 mt-1">{maintenance}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-amber-800 mt-1">{maintenance}</p>
         </div>
 
         {/* Disposed */}
@@ -91,7 +91,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-red-700 uppercase tracking-wider flex items-center gap-1">
             <ArchiveBoxXMarkIcon className="w-4 h-4" /> Disposed
           </p>
-          <p className="text-3xl font-black text-red-800 mt-1">{disposed}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-red-800 mt-1">{disposed}</p>
         </div>
 
         {/* Lost */}
@@ -99,7 +99,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1">
             <MagnifyingGlassCircleIcon className="w-4 h-4" /> Lost
           </p>
-          <p className="text-3xl font-black text-rose-800 mt-1">{lost}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-rose-800 mt-1">{lost}</p>
         </div>
       </div>
 

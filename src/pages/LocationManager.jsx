@@ -15,6 +15,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Input from '../components/ui/Input';
+import PageHeader from '../components/ui/PageHeader';
 import {
   ArrowLeftIcon,
   PlusIcon,
@@ -62,7 +63,7 @@ function SchoolSelectionView({ schools, loading, onSelect }) {
             <div>
               <p className="font-bold text-slate-800 text-lg">{school.school_name}</p>
               {school.school_code && (
-                <p className="text-xs font-mono text-slate-400 mt-1 uppercase tracking-widest">
+                <p className="text-xs font-mono text-slate-500 mt-1 uppercase tracking-widest">
                   {school.school_code}
                 </p>
               )}
@@ -86,7 +87,7 @@ function LocationToolbar({ searchTerm, setSearchTerm, riskFilter, setRiskFilter 
   return (
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
       <div className="flex flex-wrap items-center gap-2.5">
-        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">
+        <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest mr-1">
           Hierarchy
         </p>
         <Badge variant="brand">Block</Badge>
@@ -183,7 +184,7 @@ function LocationFormModal({
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <Card className="w-full max-w-md shadow-2xl animate-in fade-in zoom-in duration-200">
+      <Card className="w-full max-w-md shadow-2xl">
         <div className="p-6 border-b border-slate-100 bg-slate-50/50">
           <h2 className="text-xl font-bold text-slate-800">{modalTitle}</h2>
         </div>
@@ -217,7 +218,7 @@ function LocationFormModal({
               onChange={e => handleElevationChange(e.target.value)}
               min="0"
             />
-            <p className="text-[11px] text-slate-400 mt-2 font-medium leading-relaxed">
+            <p className="text-[11px] text-slate-500 mt-2 font-medium leading-relaxed">
               {form.location_type === 'block' &&
                 'Height of this block ground above school reference point.'}
               {form.location_type === 'floor' &&
@@ -602,15 +603,11 @@ export default function LocationManager({ user, schoolId }) {
 
   if (isSuperadmin && !selectedSchoolId) {
     return (
-      <div className="w-full max-w-7xl p-4 md:p-8 py-10">
-        <div className="mb-10 text-center md:text-left">
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Location Manager
-          </h1>
-          <p className="text-slate-500 mt-2 font-medium">
-            Select a school to manage its infrastructure and risk zones.
-          </p>
-        </div>
+      <div className="w-full max-w-7xl mx-auto">
+        <PageHeader
+          title="Location Manager"
+          subtitle="Select a school to manage its infrastructure and risk zones."
+        />
         <SchoolSelectionView
           schools={schools}
           loading={schoolsLoading}
@@ -622,7 +619,7 @@ export default function LocationManager({ user, schoolId }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen gap-4">
+      <div className="flex flex-col items-center justify-center py-24 gap-4">
         <ClockIcon className="w-10 h-10 text-teal-600 animate-spin" />
         <p className="text-slate-500 font-bold tracking-widest uppercase text-xs">
           Generating Tree
@@ -646,7 +643,7 @@ export default function LocationManager({ user, schoolId }) {
   }
 
   return (
-    <div className="w-full max-w-7xl p-4 md:p-8 pb-28 fade-in relative">
+    <div className="w-full max-w-7xl mx-auto pb-16 fade-in relative">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed top-4 right-4 z-50 px-5 py-3 bg-teal-600 text-white text-sm font-bold rounded-xl shadow-lg flex items-center gap-2">
@@ -656,33 +653,28 @@ export default function LocationManager({ user, schoolId }) {
       )}
 
       {/* Header */}
-      <div className="mb-6">
-        {isSuperadmin && (
-          <Button
-            variant="secondary"
-            onClick={handleBackToSchools}
-            className="mb-6 h-9 px-3 text-xs"
-          >
-            <ArrowLeftIcon className="w-3.5 h-3.5 mr-1" />
-            Back to Schools
-          </Button>
-        )}
+      {isSuperadmin && (
+        <Button
+          variant="secondary"
+          onClick={handleBackToSchools}
+          className="mb-4 h-9 px-3 text-xs"
+        >
+          <ArrowLeftIcon className="w-3.5 h-3.5 mr-1" />
+          Back to Schools
+        </Button>
+      )}
 
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">Location Manager</h1>
-            {isSuperadmin && selectedSchoolName && (
-              <div className="flex items-center gap-2 mt-2">
-                <Badge variant="brand">{selectedSchoolName}</Badge>
-              </div>
-            )}
-            <p className="text-sm text-slate-500 mt-2">
-              Configure blocks, floor elevations, and safe zones for automated flood evacuation routing.
-            </p>
-          </div>
-
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-2.5">
+      <PageHeader
+        title="Location Manager"
+        badge={
+          isSuperadmin && selectedSchoolName ? (
+            <Badge variant="brand">{selectedSchoolName}</Badge>
+          ) : null
+        }
+        subtitle="Configure blocks, floor elevations, and safe zones for automated flood evacuation routing."
+        actions={
+          canEdit ? (
+            <>
               {locations.length > 0 && (
                 <Button
                   onClick={handleAutoDetectSafeZones}
@@ -712,36 +704,36 @@ export default function LocationManager({ user, schoolId }) {
               <Button
                 onClick={handleAddBlock}
                 variant="primary"
-                className="shadow-md shadow-teal-600/20 whitespace-nowrap"
+                className="whitespace-nowrap"
               >
-                <PlusIcon className="w-5 h-5 mr-1" />
+                <PlusIcon className="w-5 h-5" />
                 Add Block
               </Button>
-            </div>
-          )}
-        </div>
-      </div>
+            </>
+          ) : null
+        }
+      />
 
       {/* Infrastructure Summary Metrics */}
       {locations.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <Card className="p-4">
-            <p className="text-xs font-bold text-slate-400 uppercase">Building Blocks</p>
-            <p className="text-2xl font-extrabold text-slate-800 mt-1">{stats.blocks}</p>
+            <p className="text-xs font-bold text-slate-600 uppercase">Building Blocks</p>
+            <p className="text-2xl font-extrabold text-slate-800 tabular-nums-ops mt-1">{stats.blocks}</p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs font-bold text-slate-400 uppercase">Total Rooms</p>
-            <p className="text-2xl font-extrabold text-slate-800 mt-1">{stats.totalRooms}</p>
+            <p className="text-xs font-bold text-slate-600 uppercase">Total Rooms</p>
+            <p className="text-2xl font-extrabold text-slate-800 tabular-nums-ops mt-1">{stats.totalRooms}</p>
           </Card>
           <Card className="p-4 border-l-4 border-teal-500">
-            <p className="text-xs font-bold text-teal-600 uppercase">Designated Safe Zones</p>
-            <p className="text-2xl font-extrabold text-teal-900 mt-1">{stats.safeZones}</p>
+            <p className="text-xs font-bold text-teal-700 uppercase">Designated Safe Zones</p>
+            <p className="text-2xl font-extrabold text-teal-900 tabular-nums-ops mt-1">{stats.safeZones}</p>
           </Card>
           <Card className="p-4 border-l-4 border-amber-500">
-            <p className="text-xs font-bold text-amber-600 uppercase">
+            <p className="text-xs font-bold text-amber-700 uppercase">
               Flood-Risk Rooms (&lt;{SAFE_ZONE_THRESHOLD_CM}cm)
             </p>
-            <p className="text-2xl font-extrabold text-amber-900 mt-1">{stats.riskRooms}</p>
+            <p className="text-2xl font-extrabold text-amber-900 tabular-nums-ops mt-1">{stats.riskRooms}</p>
           </Card>
         </div>
       )}

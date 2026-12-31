@@ -163,13 +163,13 @@ const AdminDashboard = ({ schoolId, onNavigate }) => {
       </Card>
 
       {/* TAB NAVIGATION */}
-      <div className="flex gap-8 border-b border-slate-200">
+      <div className="flex flex-wrap gap-6 sm:gap-8 border-b border-slate-200">
         <button
           onClick={() => setActiveTab("manage")}
-          className={`flex items-center gap-2 pb-4 font-bold text-lg transition-all ${
-            activeTab === "manage" 
-              ? "text-teal-600 border-b-4 border-teal-600" 
-              : "text-slate-400 hover:text-slate-600 border-b-4 border-transparent"
+          className={`flex items-center gap-2 pb-4 font-bold text-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+            activeTab === "manage"
+              ? "text-teal-700 border-b-4 border-teal-600"
+              : "text-slate-600 hover:text-slate-900 border-b-4 border-transparent"
           }`}
         >
           <ClipboardDocumentListIcon className="w-6 h-6" />
@@ -177,10 +177,10 @@ const AdminDashboard = ({ schoolId, onNavigate }) => {
         </button>
         <button
           onClick={() => setActiveTab("register")}
-          className={`flex items-center gap-2 pb-4 font-bold text-lg transition-all ${
-            activeTab === "register" 
-              ? "text-teal-600 border-b-4 border-teal-600" 
-              : "text-slate-400 hover:text-slate-600 border-b-4 border-transparent"
+          className={`flex items-center gap-2 pb-4 font-bold text-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+            activeTab === "register"
+              ? "text-teal-700 border-b-4 border-teal-600"
+              : "text-slate-600 hover:text-slate-900 border-b-4 border-transparent"
           }`}
         >
           <UserPlusIcon className="w-6 h-6" />

@@ -242,7 +242,7 @@ function App() {
         {activePendingAlerts.length > 0 &&
           topAlert &&
           currentTab !== "flood-alerts" && (
-            <div className={`sticky top-0 z-20 px-4 md:px-10 py-2.5 shadow-md ${bannerStyle}`}>
+            <div className={`sticky top-14 md:top-0 z-20 px-4 md:px-10 py-2.5 shadow-sm ${bannerStyle}`}>
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <BellAlertIcon className="w-5 h-5 shrink-0 animate-pulse" />
@@ -254,11 +254,11 @@ function App() {
                   <span className="font-bold text-sm truncate">
                     {topAlert.station_name}
                   </span>
-                  <span className="font-mono text-xs font-semibold opacity-95">
+                  <span className="font-mono tabular-nums-ops text-xs font-semibold opacity-95">
                     {Number(topAlert.water_level_m).toFixed(2)}m / threshold{" "}
                     {Number(topAlert.threshold_m).toFixed(2)}m
                   </span>
-                  <span className="text-xs font-semibold opacity-90">
+                  <span className="tabular-nums-ops text-xs font-semibold opacity-90">
                     ({activePendingAlerts.length} pending)
                   </span>
                 </div>
@@ -266,7 +266,11 @@ function App() {
                 <button
                   type="button"
                   onClick={() => navigate("flood-alerts")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs shrink-0 ${bannerButtonStyle}`}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer shadow-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${
+                    topTier === "alert"
+                      ? "focus-visible:ring-slate-900"
+                      : "focus-visible:ring-white"
+                  } ${bannerButtonStyle}`}
                 >
                   Review Alerts
                   <ArrowRightIcon className="w-3.5 h-3.5" />

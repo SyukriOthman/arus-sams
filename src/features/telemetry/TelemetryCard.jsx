@@ -8,7 +8,7 @@ export default function TelemetryCard({ node }) {
       case "normal":
         return { bg: "bg-emerald-50", text: "text-emerald-800", border: "border-emerald-200", variant: "active", icon: CheckCircleIcon };
       case "alert":
-        return { bg: "bg-yellow-50", text: "text-yellow-800", border: "border-yellow-200", variant: "warning", icon: ExclamationTriangleIcon };
+        return { bg: "bg-amber-50", text: "text-amber-800", border: "border-amber-200", variant: "alert", icon: ExclamationTriangleIcon };
       case "warning":
         return { bg: "bg-orange-50", text: "text-orange-800", border: "border-orange-200", variant: "warning", icon: ExclamationTriangleIcon };
       case "danger":
@@ -38,13 +38,13 @@ export default function TelemetryCard({ node }) {
           <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">
             Current Level
           </p>
-          <p className={`text-4xl font-black ${style.text}`}>
+          <p className={`text-4xl font-black tabular-nums-ops ${style.text}`}>
             {node.currentLevel} <span className="text-lg font-bold opacity-60">m</span>
           </p>
         </div>
 
         <div className="text-right">
-          <p className="text-xs font-bold text-slate-400 uppercase">
+          <p className="text-xs font-bold tabular-nums-ops text-slate-600 uppercase">
             Danger: {node.dangerLevel}m
           </p>
         </div>
@@ -54,7 +54,7 @@ export default function TelemetryCard({ node }) {
         <Badge variant={style.variant} icon={style.icon}>
           {node.status}
         </Badge>
-        <span className="text-[10px] font-bold text-slate-500 uppercase">
+        <span className="text-[10px] font-bold tabular-nums-ops text-slate-600 uppercase">
           Updated: {node.lastUpdated}
         </span>
       </div>

@@ -185,14 +185,14 @@ const SchoolProfile = ({ school_id, userRole }) => {
     return <div className="p-8 text-slate-500">Loading profile data...</div>;
 
   return (
-    <div className="fade-in space-y-6 relative max-w-7xl mx-auto p-4 md:p-8 pb-28">
+    <div className="fade-in space-y-6 relative max-w-7xl mx-auto pb-16">
       {/* Header bar */}
       <Card className="p-4 md:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl md:text-2xl font-bold text-slate-800">
+            <h1 className="text-xl md:text-2xl font-bold text-slate-800">
               School Profile
-            </h2>
+            </h1>
             <p className="text-slate-500 text-sm mt-1">
               Manage institutional identity, geographic coordinates, and contact
               information.
@@ -208,9 +208,9 @@ const SchoolProfile = ({ school_id, userRole }) => {
             <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-teal-50 mb-6 shrink-0">
               <BuildingOfficeIcon className="w-10 h-10 text-teal-600" />
             </div>
-            <h1 className="text-2xl font-bold text-slate-900 mb-2">
+            <h2 className="text-2xl font-bold text-slate-900 mb-2">
               {school.school_name || "School Name"}
-            </h1>
+            </h2>
             <p className="text-slate-500 font-medium mb-6">
               {school.school_code || "Code Pending"}
             </p>
@@ -244,11 +244,11 @@ const SchoolProfile = ({ school_id, userRole }) => {
                   <div className="flex gap-4">
                     <div className="mt-1">
                       <div className="p-2 bg-slate-50 rounded-lg">
-                        <MapPinIcon className="w-5 h-5 text-slate-400" />
+                        <MapPinIcon className="w-5 h-5 text-slate-500" />
                       </div>
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      <p className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
                         Official Address
                       </p>
                       <div className="text-slate-800">
@@ -262,7 +262,7 @@ const SchoolProfile = ({ school_id, userRole }) => {
                             </p>
                           </>
                         ) : (
-                          <p className="italic text-slate-400">Not specified</p>
+                          <p className="italic text-slate-500">Not specified</p>
                         )}
                       </div>
                     </div>
@@ -272,20 +272,20 @@ const SchoolProfile = ({ school_id, userRole }) => {
                     <div className="flex gap-4">
                       <div className="mt-1">
                         <div className="p-2 bg-slate-50 rounded-lg">
-                          <GlobeAltIcon className="w-5 h-5 text-slate-400" />
+                          <GlobeAltIcon className="w-5 h-5 text-slate-500" />
                         </div>
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
+                        <p className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
                           Geographic Coordinates
                         </p>
-                        <div className="text-slate-800 font-mono text-sm">
+                        <div className="text-slate-800 font-mono tabular-nums-ops text-sm">
                           {school.latitude !== "" && school.longitude !== "" ? (
                             <p>
                               {school.latitude}, {school.longitude}
                             </p>
                           ) : (
-                            <p className="italic text-slate-400">
+                            <p className="italic text-slate-500">
                               Not specified
                             </p>
                           )}
@@ -296,16 +296,16 @@ const SchoolProfile = ({ school_id, userRole }) => {
                     <div className="flex gap-4">
                       <div className="mt-1">
                         <div className="p-2 bg-slate-50 rounded-lg">
-                          <PhoneIcon className="w-5 h-5 text-slate-400" />
+                          <PhoneIcon className="w-5 h-5 text-slate-500" />
                         </div>
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
+                        <p className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
                           Contact Number
                         </p>
-                        <p className="text-slate-800 font-medium text-lg">
+                        <p className="text-slate-800 font-medium tabular-nums-ops text-lg">
                           {school.contact_no || (
-                            <span className="italic text-slate-400 font-normal">
+                            <span className="italic text-slate-500 font-normal">
                               Not specified
                             </span>
                           )}

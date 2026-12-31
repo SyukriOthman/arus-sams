@@ -245,7 +245,7 @@ export default function Sidebar({
           <div className="border-b border-slate-800 pb-6">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-teal-400 shadow-[0_0_10px_#2dd4bf]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-teal-400" />
                 <h1 className="font-display text-2xl font-extrabold tracking-tight text-teal-400">
                   Arus-SAMS
                 </h1>
@@ -254,7 +254,7 @@ export default function Sidebar({
                 type="button"
                 onClick={() => setSidebarOpen(false)}
                 aria-label="Close navigation menu"
-                className="md:hidden text-slate-400 hover:text-white hover:bg-slate-800 p-1.5 rounded-lg transition-colors"
+                className="md:hidden text-slate-300 hover:text-white hover:bg-slate-800 p-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
               >
                 <XMarkIcon className="w-6 h-6" />
               </button>
@@ -263,9 +263,9 @@ export default function Sidebar({
             <button
               type="button"
               onClick={() => handleNavClick("my-profile")}
-              className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left cursor-pointer ${
+              className={`w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
                 currentTab === "my-profile"
-                  ? "bg-slate-800 border-teal-500/80 shadow-md"
+                  ? "bg-slate-800 border-teal-400"
                   : "bg-slate-800/40 border-slate-700/80 hover:bg-slate-800 hover:border-slate-600"
               }`}
             >
@@ -314,18 +314,18 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className={`flex items-center justify-between w-full text-left px-4 py-3 rounded-xl text-sm transition-all cursor-pointer ${
+                    className={`flex items-center justify-between w-full text-left px-3.5 py-2.5 rounded-md border-l-4 text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
                       isActive
                         ? isDraftEmergency
-                          ? "bg-amber-600 font-bold text-white shadow-md shadow-amber-600/25"
+                          ? "bg-amber-700 font-semibold text-white border-amber-300"
                           : isEmergency
-                          ? "bg-red-600 font-bold text-white shadow-md shadow-red-600/25"
-                          : "bg-gradient-to-r from-teal-600 to-emerald-600 font-bold text-white shadow-md shadow-teal-900/30"
+                          ? "bg-red-700 font-semibold text-white border-red-300"
+                          : "bg-slate-800 font-semibold text-white border-teal-400"
                         : isDraftEmergency
-                        ? "bg-amber-950/50 text-amber-300 hover:bg-amber-900/60 border border-amber-700/50 font-semibold"
+                        ? "bg-amber-950/50 text-amber-200 hover:bg-amber-900/60 border-amber-600 font-semibold"
                         : isEmergency
-                        ? "bg-red-950/50 text-red-300 hover:bg-red-900/60 border border-red-800/50 font-semibold"
-                        : "text-slate-300 hover:bg-slate-800/80 hover:text-white font-medium"
+                        ? "bg-red-950/50 text-red-200 hover:bg-red-900/60 border-red-600 font-semibold"
+                        : "text-slate-300 hover:bg-slate-800/80 hover:text-white border-transparent font-medium"
                     }`}
                   >
                     <span className="flex items-center gap-3">
@@ -335,10 +335,10 @@ export default function Sidebar({
                             ? isActive
                               ? "text-white animate-pulse"
                               : isDraftEmergency
-                              ? "text-amber-400 animate-pulse"
-                              : "text-red-400 animate-pulse"
+                              ? "text-amber-300 animate-pulse"
+                              : "text-red-300 animate-pulse"
                             : isActive
-                            ? "text-white"
+                            ? "text-teal-300"
                             : "text-slate-400"
                         }`}
                       />
@@ -356,7 +356,7 @@ export default function Sidebar({
                       </span>
                     )}
                     {item.id === "flood-alerts" && pendingAlertsCount > 0 && (
-                      <span className="bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full min-w-[22px] text-center shadow-xs">
+                      <span className="bg-red-600 text-white text-[11px] font-bold tabular-nums-ops px-2 py-0.5 rounded-full min-w-[22px] text-center shadow-xs">
                         {pendingAlertsCount}
                       </span>
                     )}

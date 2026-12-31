@@ -5,9 +5,9 @@ import { supabase } from "../../supabaseClient";
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
+import PageHeader from "../../components/ui/PageHeader";
 import {
   CheckCircleIcon,
-  PaperAirplaneIcon,
   QrCodeIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
@@ -585,39 +585,45 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
         </div>
       )}
 
+      <PageHeader
+        title="Request Asset Move"
+        badge={isSuperadmin ? <Badge variant="neutral">Read-Only</Badge> : null}
+        subtitle={
+          isSuperadmin
+            ? "Review cross-school asset move requests and movement logs."
+            : "Stage asset relocation requests by room, code, or QR scan and track approval status."
+        }
+        tabs={
+          canRequest && !isSuperadmin ? (
+            <div className="flex gap-2 flex-wrap">
+              {[
+                { id: "browse", label: "Browse by Original Location" },
+                { id: "code", label: "Enter Asset Code" },
+                { id: "scan", label: "Scan QR Code" },
+              ].map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => {
+                    setPickerMode(mode.id);
+                    setLookupError("");
+                  }}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 ${
+                    pickerMode === mode.id
+                      ? "bg-teal-700 text-white"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          ) : null
+        }
+      />
+
       {canRequest && !isSuperadmin && (
         <Card className="p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <PaperAirplaneIcon className="w-5 h-5 text-teal-600" />
-            <h2 className="text-lg font-bold text-slate-800">
-              Request Asset Move
-            </h2>
-          </div>
-
-          <div className="flex gap-2 flex-wrap mb-4 border-b border-slate-200 pb-3">
-            {[
-              { id: "browse", label: "Browse by Original Location" },
-              { id: "code", label: "Enter Asset Code" },
-              { id: "scan", label: "Scan QR Code" },
-            ].map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => {
-                  setPickerMode(mode.id);
-                  setLookupError("");
-                }}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  pickerMode === mode.id
-                    ? "bg-teal-600 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-
           <div className="space-y-4">
             {pickerMode === "browse" && (
               <div className="space-y-4">
