@@ -79,12 +79,22 @@ Deno.serve(async (req) => {
       // Require the button presser to match the chat that received the ping.
       let caller = null;
       if (fromId && (!chatId || chatId === fromId)) {
-        const { data: staffRow } = await supabase
-          .from("staff")
-          .select("id, role, school_id, full_name, telegram_chat_id")
+        const { data: tgRow } = await supabase
+          .from("staff_telegram")
+          .select("staff_id, telegram_chat_id")
           .eq("telegram_chat_id", fromId)
           .maybeSingle();
-        caller = staffRow ?? null;
+
+        if (tgRow?.staff_id) {
+          const { data: staffRow } = await supabase
+            .from("staff")
+            .select("id, role, school_id, full_name")
+            .eq("id", tgRow.staff_id)
+            .maybeSingle();
+          caller = staffRow
+            ? { ...staffRow, telegram_chat_id: tgRow.telegram_chat_id }
+            : null;
+        }
       }
 
       const { data: alert, error: alertError } = await supabase
@@ -285,13 +295,13 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }
 
-    const { data: staffRow, error } = await supabase
-      .from("staff")
-      .select("id, full_name, must_change_password")
+    const { data: tgRow, error } = await supabase
+      .from("staff_telegram")
+      .select("staff_id")
       .eq("telegram_link_token", token)
       .maybeSingle();
 
-    if (error || !staffRow) {
+    if (error || !tgRow?.staff_id) {
       await sendTelegramMarkdown(
         BOT_TOKEN,
         chatId,
@@ -305,14 +315,15 @@ Deno.serve(async (req) => {
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
 
     const { error: updateErr } = await supabase
-      .from("staff")
+      .from("staff_telegram")
       .update({
         telegram_chat_id: chatId,
         otp_code: otpCode,
         otp_expires_at: expiresAt,
         otp_sent_at: now.toISOString(),
+        updated_at: now.toISOString(),
       })
-      .eq("id", staffRow.id);
+      .eq("staff_id", tgRow.staff_id);
 
     if (updateErr) {
       await sendTelegramMarkdown(

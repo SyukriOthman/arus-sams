@@ -614,10 +614,16 @@ test('executeFloodAlertAction handles dismiss, missing botToken, duplicate claim
       return new Response(JSON.stringify({ ok: true }), { status: 200 })
     }) as typeof fetch
 
-    const recipients = [
-      { id: 's-1', full_name: 'Teacher 1', telegram_chat_id: '111' },
-      { id: 's-2', full_name: 'Teacher 2', telegram_chat_id: '222' },
+    const schoolStaff = [
+      { id: 's-1', full_name: 'Teacher 1' },
+      { id: 's-2', full_name: 'Teacher 2' },
     ]
+    const telegramRecipients = [
+      { staff_id: 's-1', telegram_chat_id: '111' },
+      { staff_id: 's-2', telegram_chat_id: '222' },
+    ]
+    let broadcastStaffSelect = ''
+    let broadcastTgInIds: string[] = []
 
     const broadcastOk = await executeFloodAlertAction({
       supabaseAdmin: {
@@ -647,12 +653,25 @@ test('executeFloodAlertAction handles dismiss, missing botToken, duplicate claim
           }
           if (table === 'staff') {
             return {
+              select: (cols: string) => {
+                broadcastStaffSelect = cols
+                return {
+                  eq: async () => ({ data: schoolStaff, error: null }),
+                }
+              },
+            }
+          }
+          if (table === 'staff_telegram') {
+            return {
               select: () => ({
-                eq: () => ({
-                  eq: () => ({
-                    not: async () => ({ data: recipients, error: null }),
-                  }),
-                }),
+                in: (_col: string, ids: string[]) => {
+                  broadcastTgInIds = ids
+                  return {
+                    eq: () => ({
+                      not: async () => ({ data: telegramRecipients, error: null }),
+                    }),
+                  }
+                },
               }),
             }
           }
@@ -703,6 +722,9 @@ test('executeFloodAlertAction handles dismiss, missing botToken, duplicate claim
       },
     })
 
+    assert.equal(broadcastStaffSelect.includes('telegram_chat_id'), false)
+    assert.equal(broadcastStaffSelect.includes('alert_opt_in'), false)
+    assert.deepEqual(broadcastTgInIds, ['s-1', 's-2'])
     assert.equal(events[0], 'claimed')
     assert.equal(events[1], 'fetch')
     assert.equal(sentPayloads.length, 2)
@@ -739,6 +761,9 @@ test('notifyHeadmastersForPendingAlert attaches inline buttons and skips alert_d
   const originalFetch = globalThis.fetch
   const sentPayloads: any[] = []
   let deliveryInserts = 0
+  let hmStaffSelect = ''
+  let hmTgInIds: string[] = []
+  let emptySchoolTgQueried = false
 
   try {
     globalThis.fetch = (async (_url: any, init?: any) => {
@@ -767,18 +792,37 @@ test('notifyHeadmastersForPendingAlert attaches inline buttons and skips alert_d
           }
           if (table === 'staff') {
             return {
-              select: () => ({
-                eq: () => ({
+              select: (cols: string) => {
+                hmStaffSelect = cols
+                return {
                   eq: () => ({
-                    not: async () => ({
+                    eq: async () => ({
                       data: [
-                        { id: 'h-1', full_name: 'HM 1', telegram_chat_id: 'hm-ok' },
-                        { id: 'h-2', full_name: 'HM 2', telegram_chat_id: 'hm-fail' },
+                        { id: 'h-1', full_name: 'HM 1' },
+                        { id: 'h-2', full_name: 'HM 2' },
                       ],
                       error: null,
                     }),
                   }),
-                }),
+                }
+              },
+            }
+          }
+          if (table === 'staff_telegram') {
+            return {
+              select: () => ({
+                in: (_col: string, ids: string[]) => {
+                  hmTgInIds = ids
+                  return {
+                    not: async () => ({
+                      data: [
+                        { staff_id: 'h-1', telegram_chat_id: 'hm-ok' },
+                        { staff_id: 'h-2', telegram_chat_id: 'hm-fail' },
+                      ],
+                      error: null,
+                    }),
+                  }
+                },
               }),
             }
           }
@@ -809,11 +853,64 @@ test('notifyHeadmastersForPendingAlert attaches inline buttons and skips alert_d
       }
     )
 
+    assert.equal(hmStaffSelect.includes('telegram_chat_id'), false)
+    assert.deepEqual(hmTgInIds, ['h-1', 'h-2'])
     assert.deepEqual(counts, { notifiedCount: 1, failedCount: 1 })
     assert.equal(deliveryInserts, 0)
     assert.equal(sentPayloads.length, 2)
     assert.equal(sentPayloads[0].reply_markup.inline_keyboard[0][0].callback_data, `fa:b:${SAMPLE_UUID}`)
     assert.equal(sentPayloads[0].reply_markup.inline_keyboard[0][1].callback_data, `fa:d:${SAMPLE_UUID}`)
+
+    // Empty headmaster list short-circuits without querying staff_telegram
+    const emptyCounts = await notifyHeadmastersForPendingAlert(
+      {
+        from: (table: string) => {
+          if (table === 'schools') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({ data: { school_name: 'SK Empty' }, error: null }),
+                }),
+              }),
+            }
+          }
+          if (table === 'staff') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }
+          }
+          if (table === 'staff_telegram') {
+            emptySchoolTgQueried = true
+          }
+          if (table === 'notification_template') {
+            return {
+              select: () => ({
+                in: async () => ({ data: [], error: null }),
+              }),
+            }
+          }
+          throw new Error(`Unexpected table: ${table}`)
+        },
+      },
+      'bot-token',
+      {
+        id: SAMPLE_UUID,
+        school_id: 'school-empty',
+        status: 'pending_verification',
+        tier: 'warning',
+        station_name: 'Batu Kawa Bridge',
+        water_level_m: 4.15,
+        threshold_m: 4.0,
+        message: 'Warning level reached.',
+        created_at: '2026-12-30T10:00:00.000Z',
+      }
+    )
+    assert.equal(emptySchoolTgQueried, false)
+    assert.deepEqual(emptyCounts, { notifiedCount: 0, failedCount: 0 })
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import QRCode from "qrcode";
 import { supabase } from "../../supabaseClient";
+import { fetchMyTelegramOnboardingStatus } from "../../hooks/useArusAuth";
 import Input from "../../components/ui/Input";
 import Button from "../../components/ui/Button";
 import {
@@ -59,8 +60,8 @@ export default function AccountActivation({
   onActivationComplete,
   onSignOut,
 }) {
-  const [telegramChatId, setTelegramChatId] = useState(
-    session?.telegram_chat_id || null
+  const [telegramLinked, setTelegramLinked] = useState(
+    Boolean(session?.telegram_linked)
   );
   const [linkToken, setLinkToken] = useState(
     session?.telegram_link_token || null
@@ -115,68 +116,44 @@ export default function AccountActivation({
     };
   }, [telegramUrl]);
 
-  // Listen for telegram_chat_id updates via Supabase Realtime + short polling fallback
+  // Poll self-only RPC for Telegram onboarding status (public.staff_telegram is service-role only)
   useEffect(() => {
-    if (telegramChatId || !session?.id) return;
+    if (telegramLinked || !session?.id) return;
     let cancelled = false;
 
-    const applyRow = (row) => {
-      if (cancelled || !row) return;
-      if (row.telegram_link_token) {
+    const applyStatus = (status) => {
+      if (cancelled || !status) return;
+      if (status.telegram_link_token) {
         setLinkToken((prev) =>
-          prev === row.telegram_link_token ? prev : row.telegram_link_token
+          prev === status.telegram_link_token
+            ? prev
+            : status.telegram_link_token
         );
       }
-      if (row.telegram_chat_id) {
-        setTelegramChatId(row.telegram_chat_id);
+      if (status.telegram_linked) {
+        setTelegramLinked(true);
         setResendCooldown(
-          row.otp_sent_at
-            ? computeRemainingCooldown(row.otp_sent_at)
+          status.otp_sent_at
+            ? computeRemainingCooldown(status.otp_sent_at)
             : RESEND_COOLDOWN_SECONDS
         );
         setErrorMessage("");
         setInfoMessage("");
         onSessionUpdateRef.current?.({
-          telegram_chat_id: row.telegram_chat_id,
-          otp_sent_at: row.otp_sent_at ?? null,
-          telegram_link_token: row.telegram_link_token ?? null,
+          telegram_linked: true,
+          otp_sent_at: status.otp_sent_at ?? null,
+          telegram_link_token: null,
+          alert_opt_in: status.alert_opt_in ?? true,
         });
       }
     };
 
     const checkLinkStatus = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("staff")
-          .select(
-            "telegram_chat_id, telegram_link_token, otp_sent_at, must_change_password"
-          )
-          .eq("id", session.id)
-          .maybeSingle();
-
-        if (!error && data) {
-          applyRow(data);
-        }
-      } catch {
-        // Ignore transient polling errors
+      const status = await fetchMyTelegramOnboardingStatus();
+      if (status) {
+        applyStatus(status);
       }
     };
-
-    const channel = supabase
-      .channel(`staff-activation-${session.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "staff",
-          filter: `id=eq.${session.id}`,
-        },
-        (payload) => {
-          applyRow(payload.new);
-        }
-      )
-      .subscribe();
 
     const pollTimer = window.setInterval(checkLinkStatus, POLL_INTERVAL_MS);
     checkLinkStatus();
@@ -184,9 +161,8 @@ export default function AccountActivation({
     return () => {
       cancelled = true;
       window.clearInterval(pollTimer);
-      supabase.removeChannel(channel);
     };
-  }, [telegramChatId, session?.id]);
+  }, [telegramLinked, session?.id]);
 
   const isCooldownActive = resendCooldown > 0;
 
@@ -303,7 +279,7 @@ export default function AccountActivation({
     }
   };
 
-  const isStepB = Boolean(telegramChatId);
+  const isStepB = telegramLinked;
 
   const cardHeader = (
     <div className="flex items-center gap-3.5">

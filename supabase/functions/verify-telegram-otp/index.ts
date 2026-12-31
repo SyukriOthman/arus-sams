@@ -49,13 +49,13 @@ Deno.serve(async (req) => {
     );
   }
 
-  const { data: staffRow, error: staffErr } = await admin
-    .from("staff")
-    .select("id, otp_code, otp_expires_at, telegram_chat_id")
-    .eq("id", userData.user.id)
+  const { data: tgRow, error: tgErr } = await admin
+    .from("staff_telegram")
+    .select("staff_id, otp_code, otp_expires_at, telegram_chat_id")
+    .eq("staff_id", userData.user.id)
     .maybeSingle();
 
-  if (staffErr || !staffRow || !staffRow.telegram_chat_id) {
+  if (tgErr || !tgRow || !tgRow.telegram_chat_id) {
     return new Response(JSON.stringify({ error: "Telegram link not found." }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -63,9 +63,9 @@ Deno.serve(async (req) => {
   }
 
   const isExpired =
-    !staffRow.otp_expires_at || new Date(staffRow.otp_expires_at).getTime() < Date.now();
+    !tgRow.otp_expires_at || new Date(tgRow.otp_expires_at).getTime() < Date.now();
 
-  if (staffRow.otp_code !== normalizedOtp || isExpired) {
+  if (tgRow.otp_code !== normalizedOtp || isExpired) {
     return new Response(
       JSON.stringify({ error: "Invalid or expired verification code. Click Resend Code." }),
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -83,16 +83,30 @@ Deno.serve(async (req) => {
     });
   }
 
-  const { error: updateErr } = await admin
-    .from("staff")
+  const { error: tgClearErr } = await admin
+    .from("staff_telegram")
     .update({
-      must_change_password: false,
       telegram_link_token: null,
       otp_code: null,
       otp_expires_at: null,
       otp_sent_at: null,
+      updated_at: new Date().toISOString(),
     })
-    .eq("id", staffRow.id);
+    .eq("staff_id", tgRow.staff_id);
+
+  if (tgClearErr) {
+    return new Response(
+      JSON.stringify({ error: `Password updated, but failed to clear Telegram OTP state: ${tgClearErr.message}` }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const { error: updateErr } = await admin
+    .from("staff")
+    .update({
+      must_change_password: false,
+    })
+    .eq("id", tgRow.staff_id);
 
   if (updateErr) {
     return new Response(

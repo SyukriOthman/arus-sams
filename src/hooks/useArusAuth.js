@@ -2,7 +2,27 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../supabaseClient";
 
 const STAFF_SELECT =
-  "id, role, full_name, school_id, email, must_change_password, telegram_chat_id, telegram_link_token, alert_opt_in, otp_sent_at";
+  "id, role, full_name, school_id, email, must_change_password";
+
+export async function fetchMyTelegramOnboardingStatus() {
+  try {
+    const { data, error } = await supabase.rpc(
+      "get_my_telegram_onboarding_status"
+    );
+    if (error || !data) return null;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return null;
+    return {
+      telegram_linked: Boolean(row.telegram_linked),
+      telegram_link_token: row.telegram_link_token ?? null,
+      otp_sent_at: row.otp_sent_at ?? null,
+      alert_opt_in:
+        typeof row.alert_opt_in === "boolean" ? row.alert_opt_in : true,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function readSavedDemoSession() {
   if (typeof window === "undefined") return null;
@@ -84,13 +104,22 @@ export function useArusAuth(setCurrentTab) {
 
         if (ignore || staffError || !staffRow) return;
 
-        const roleStr = normalizeRole(staffRow);
-        setSession(staffRow);
-        setUserRole(roleStr);
-        setUserSchoolId(staffRow.school_id ?? null);
-        localStorage.setItem("demo_session", JSON.stringify(staffRow));
-
+        let nextSession = staffRow;
         if (staffRow.must_change_password) {
+          const tgStatus = await fetchMyTelegramOnboardingStatus();
+          if (ignore) return;
+          if (tgStatus) {
+            nextSession = { ...staffRow, ...tgStatus };
+          }
+        }
+
+        const roleStr = normalizeRole(nextSession);
+        setSession(nextSession);
+        setUserRole(roleStr);
+        setUserSchoolId(nextSession.school_id ?? null);
+        localStorage.setItem("demo_session", JSON.stringify(nextSession));
+
+        if (nextSession.must_change_password) {
           setCurrentTab("account-activation");
         }
       } catch {
@@ -144,7 +173,9 @@ export function useArusAuth(setCurrentTab) {
       const updatedSession = {
         ...prev,
         must_change_password: false,
+        telegram_linked: true,
         telegram_link_token: null,
+        otp_sent_at: null,
       };
       roleStr = normalizeRole(updatedSession);
       localStorage.setItem("demo_session", JSON.stringify(updatedSession));
