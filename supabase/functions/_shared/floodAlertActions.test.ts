@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   MAX_CALLBACK_DATA_BYTES,
   buildHeadmasterVerificationKeyboard,
+  constantTimeEqual,
   ensureEvacuationPlanForAlert,
   evaluateCallbackGuard,
   evaluateEscalationPolicy,
@@ -883,4 +884,65 @@ test('keyboard byte-limit, escalation reset, and resolveAlertEscalation edge cas
     { schoolId: 'school-A', stationId: 'ST-1', tier: 'danger' }
   )
   assert.equal(throwRes.requiresVerification, true)
+})
+
+test('constantTimeEqual and boundary checks across exported pure helpers', () => {
+  // constantTimeEqual
+  assert.equal(constantTimeEqual('abc', 'abc'), true)
+  assert.equal(constantTimeEqual('', ''), true)
+  assert.equal(constantTimeEqual('abc', 'abd'), false)
+  assert.equal(constantTimeEqual('abc', 'abcd'), false)
+  assert.equal(constantTimeEqual('é', 'e'), false)
+
+  // parseFloodAlertCallbackData: uppercase UUID accepted, trailing space rejected
+  const upperUuid = SAMPLE_UUID.toUpperCase()
+  assert.deepEqual(parseFloodAlertCallbackData(`fa:b:${upperUuid}`), {
+    action: 'broadcast',
+    alertId: upperUuid,
+  })
+  assert.equal(parseFloodAlertCallbackData(`fa:b:${SAMPLE_UUID} `), null)
+
+  // evaluateCallbackGuard: headmaster without school_id is rejected
+  const headNullSchool = { id: 'hm-null', role: 'headmaster', school_id: null }
+  const guardRes = evaluateCallbackGuard(headNullSchool, {
+    school_id: 'school-A',
+    status: 'pending_verification',
+  })
+  assert.equal(guardRes.ok, false)
+  assert.equal(!guardRes.ok && guardRes.reason, 'unauthorized')
+
+  // evaluateEscalationPolicy: unconfirmed pending_verification warning + unsorted history
+  const nowMs = Date.parse('2026-12-30T10:00:00.000Z')
+  const minsAgo = (m: number) => new Date(nowMs - m * 60_000).toISOString()
+
+  assert.deepEqual(
+    evaluateEscalationPolicy(
+      'danger',
+      [{ id: 'w-pending', tier: 'warning', status: 'pending_verification', created_at: minsAgo(10) }],
+      { nowMs }
+    ),
+    { requiresVerification: true, reason: 'danger_requires_verification' }
+  )
+
+  assert.deepEqual(
+    evaluateEscalationPolicy(
+      'danger',
+      [
+        { id: 'w-old-dismissed', tier: 'warning', status: 'dismissed', created_at: minsAgo(120) },
+        { id: 'w-new-confirmed', tier: 'warning', status: 'broadcast', verified_by: 'hm-2', created_at: minsAgo(15) },
+      ],
+      { nowMs }
+    ),
+    {
+      requiresVerification: false,
+      reason: 'danger_carried_from_confirmed_warning',
+      carriedVerifiedBy: 'hm-2',
+    }
+  )
+
+  // shouldTriggerEvacuationPlan normalizes case and surrounding whitespace
+  assert.equal(shouldTriggerEvacuationPlan(' WARNING '), true)
+  assert.equal(shouldTriggerEvacuationPlan(' Danger\t'), true)
+  assert.equal(shouldTriggerEvacuationPlan(' ALERT '), false)
+  assert.equal(shouldTriggerEvacuationPlan('normal'), false)
 })
