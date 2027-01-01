@@ -494,7 +494,7 @@ export default function AssetDisposalView({
     }
   };
 
-  const renderEvidencePreview = (asset, label = "View photo") => {
+  const renderEvidencePreview = (asset, label = "View evidence") => {
     if (!asset.disposal_evidence_url) {
       return (
         <span className="inline-flex items-center gap-1 text-xs text-slate-500 italic">
@@ -508,14 +508,10 @@ export default function AssetDisposalView({
       <button
         type="button"
         onClick={() => setDetailsAsset(asset)}
-        className="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 hover:text-teal-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded"
         title="Inspect disposal remarks and evidence photo"
       >
-        <img
-          src={asset.disposal_evidence_url}
-          alt={`Evidence for ${asset.asset_name || asset.asset_id}`}
-          className="w-9 h-9 rounded-md object-cover border border-slate-200 bg-slate-100 shrink-0"
-        />
+        <PhotoIcon className="w-4 h-4 shrink-0" />
         <span className="whitespace-nowrap">{label}</span>
       </button>
     );
@@ -1013,7 +1009,7 @@ export default function AssetDisposalView({
                       style={CELL_UNLOCK}
                     >
                       {asset.disposal_evidence_url ? (
-                        renderEvidencePreview(asset, "View Details")
+                        renderEvidencePreview(asset, "View evidence")
                       ) : (
                         <button
                           type="button"

@@ -19,8 +19,8 @@ const MOVE_TABLE_COLS = [
   { key: "from", width: "w-[15%]" },
   { key: "to", width: "w-[16%]" },
   { key: "status", width: "w-[12%]" },
-  { key: "notes", width: "w-[20%]" },
-  { key: "actions", width: "w-[14%]" },
+  { key: "notes", width: "w-[17%]" },
+  { key: "actions", width: "w-[17%]" },
 ];
 
 // Overrides unlayered global max-width: 240px in index.css so <colgroup> widths hold
@@ -863,7 +863,7 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
       {(() => {
         const renderRequestsTable = (rows, { showActions = true } = {}) => (
           <div className="overflow-x-auto">
-            <table className="table-fixed w-full min-w-[820px] divide-y divide-slate-200 text-sm">
+            <table className="table-fixed w-full min-w-[1040px] divide-y divide-slate-200 text-sm">
               <colgroup>
                 {MOVE_TABLE_COLS.map((col) => (
                   <col key={col.key} className={col.width} />
@@ -890,7 +890,7 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
                     Notes
                   </th>
                   {showActions && (
-                    <th className="px-5 py-3 text-right align-top text-xs font-bold text-slate-500 uppercase">
+                    <th className="pl-4 pr-6 py-3 text-right align-top text-xs font-bold text-slate-500 uppercase">
                       Actions
                     </th>
                   )}
@@ -967,51 +967,53 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
                       </td>
                       {showActions && (
                         <td
-                          className="px-5 py-3.5 align-top text-right whitespace-nowrap space-x-2"
+                          className="pl-4 pr-6 py-3.5 align-top text-right whitespace-nowrap"
                           style={CELL_UNLOCK}
                         >
-                          {!isSuperadmin &&
-                            isHeadmaster &&
-                            req.status === "pending" && (
-                              <>
+                          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                            {!isSuperadmin &&
+                              isHeadmaster &&
+                              req.status === "pending" && (
+                                <>
+                                  <Button
+                                    disabled={busy}
+                                    size="sm"
+                                    onClick={() => handleReview(req, "approve")}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    disabled={busy}
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleReview(req, "reject")}
+                                  >
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
+                            {!isSuperadmin &&
+                              canExecute &&
+                              req.status === "approved" && (
                                 <Button
                                   disabled={busy}
+                                  variant="danger"
                                   size="sm"
-                                  onClick={() => handleReview(req, "approve")}
+                                  onClick={() => handleExecuteMove(req)}
                                 >
-                                  Approve
+                                  {busy ? "Moving..." : "Confirm Move"}
                                 </Button>
-                                <Button
-                                  disabled={busy}
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() => handleReview(req, "reject")}
-                                >
-                                  Reject
-                                </Button>
-                              </>
+                              )}
+                            {(isSuperadmin ||
+                              req.status === "completed" ||
+                              req.status === "rejected" ||
+                              (!isHeadmaster && req.status === "pending") ||
+                              (!canExecute && req.status === "approved")) && (
+                              <span className="text-xs text-slate-500 italic">
+                                {isSuperadmin ? "Read-only" : "—"}
+                              </span>
                             )}
-                          {!isSuperadmin &&
-                            canExecute &&
-                            req.status === "approved" && (
-                              <Button
-                                disabled={busy}
-                                variant="danger"
-                                size="sm"
-                                onClick={() => handleExecuteMove(req)}
-                              >
-                                {busy ? "Moving..." : "Confirm Move"}
-                              </Button>
-                            )}
-                          {(isSuperadmin ||
-                            req.status === "completed" ||
-                            req.status === "rejected" ||
-                            (!isHeadmaster && req.status === "pending") ||
-                            (!canExecute && req.status === "approved")) && (
-                            <span className="text-xs text-slate-500 italic">
-                              {isSuperadmin ? "Read-only" : "—"}
-                            </span>
-                          )}
+                          </div>
                         </td>
                       )}
                     </tr>
