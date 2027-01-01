@@ -1,5 +1,4 @@
 import Card from "../../components/ui/Card";
-import EvacuationTracker from "./EvacuationTracker";
 import DashboardHeader from "./DashboardHeader";
 import TelemetryCard from "./TelemetryCard";
 import { useFloodDashboard } from "./useFloodDashboard";
@@ -51,8 +50,6 @@ export default function SchoolFloodDashboard({ schoolId, userRole }) {
           <TelemetryCard key={node.priority} node={node} />
         ))}
       </div>
-
-      <EvacuationTracker schoolId={schoolId} userRole={userRole} />
     </div>
   );
 }

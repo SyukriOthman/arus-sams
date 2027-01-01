@@ -1,12 +1,18 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../supabaseClient";
-import SchoolFloodDashboard from "../features/telemetry/SchoolFloodDashboard";
 import {
   BuildingOfficeIcon,
+  BuildingOffice2Icon,
   PencilSquareIcon,
   MapPinIcon,
   PhoneIcon,
   GlobeAltIcon,
+  ArchiveBoxIcon,
+  QrCodeIcon,
+  SignalIcon,
+  UsersIcon,
+  ArrowRightIcon,
+  ShieldExclamationIcon,
 } from "@heroicons/react/24/outline";
 import Card from "./ui/Card";
 import Button from "./ui/Button";
@@ -47,13 +53,93 @@ const EMPTY_SCHOOL = {
   contact_no: "",
 };
 
-const SchoolProfile = ({ school_id, userRole }) => {
+const EMPTY_OVERVIEW = {
+  totalAssets: 0,
+  pendingAuditCount: 0,
+  totalLocations: 0,
+  blockCount: 0,
+  floorCount: 0,
+  roomCount: 0,
+  linkedStationsCount: 0,
+  headmasters: [],
+  assetTeachers: [],
+};
+
+async function fetchSchoolOverview(schoolId) {
+  if (!schoolId) return EMPTY_OVERVIEW;
+
+  const [assetsRes, locsRes, stationsRes, staffRes] = await Promise.all([
+    supabase
+      .from("assets")
+      .select("asset_id, status")
+      .eq("school_id", schoolId),
+    supabase
+      .from("locations")
+      .select("location_id, location_type")
+      .eq("school_id", schoolId),
+    supabase
+      .from("school_station")
+      .select("priority", { count: "exact", head: true })
+      .eq("school_id", schoolId),
+    supabase
+      .from("staff")
+      .select("id, full_name, role, email, phone_no")
+      .eq("school_id", schoolId)
+      .order("full_name", { ascending: true }),
+  ]);
+
+  const assets = !assetsRes.error && assetsRes.data ? assetsRes.data : [];
+  const locations = !locsRes.error && locsRes.data ? locsRes.data : [];
+  const staff = !staffRes.error && staffRes.data ? staffRes.data : [];
+
+  const pendingAuditCount = assets.filter(
+    (a) => a.status === "Audit Requested",
+  ).length;
+  const blockCount = locations.filter(
+    (l) => l.location_type === "block",
+  ).length;
+  const floorCount = locations.filter(
+    (l) => l.location_type === "floor",
+  ).length;
+  const roomCount = locations.filter((l) => l.location_type === "room").length;
+
+  const normalizeStaffRole = (r) => (r || "").toLowerCase().trim();
+  const headmasters = staff.filter(
+    (s) => normalizeStaffRole(s.role) === "headmaster",
+  );
+  const assetTeachers = staff.filter(
+    (s) => normalizeStaffRole(s.role) === "asset_teacher",
+  );
+
+  return {
+    totalAssets: assets.length,
+    pendingAuditCount,
+    totalLocations: locations.length,
+    blockCount,
+    floorCount,
+    roomCount,
+    linkedStationsCount:
+      !stationsRes.error && typeof stationsRes.count === "number"
+        ? stationsRes.count
+        : 0,
+    headmasters,
+    assetTeachers,
+  };
+}
+
+const SchoolProfile = ({ school_id, userRole, navigate }) => {
   const [school, setSchool] = useState(EMPTY_SCHOOL);
+  const [overview, setOverview] = useState(EMPTY_OVERVIEW);
   const [loading, setLoading] = useState(Boolean(school_id));
   const [isEditing, setIsEditing] = useState(false);
-  const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
 
-  const canEdit = userRole === "superadmin" || userRole === "headmaster";
+  const normalizedRole = (userRole || "").toLowerCase().trim();
+  const canEdit =
+    normalizedRole === "superadmin" || normalizedRole === "headmaster";
+  const canViewAssetsByLocation =
+    normalizedRole === "superadmin" ||
+    normalizedRole === "headmaster" ||
+    normalizedRole === "asset_teacher";
 
   const fetchSchoolData = useCallback(async () => {
     if (!school_id) return;
@@ -91,17 +177,21 @@ const SchoolProfile = ({ school_id, userRole }) => {
     let cancelled = false;
 
     const loadInitial = async () => {
-      const { data, error } = await supabase
-        .from("schools")
-        .select("*")
-        .eq("school_id", school_id)
-        .single();
+      const [schoolRes, overviewData] = await Promise.all([
+        supabase
+          .from("schools")
+          .select("*")
+          .eq("school_id", school_id)
+          .single(),
+        fetchSchoolOverview(school_id),
+      ]);
 
       if (cancelled) return;
 
-      if (error) {
-        console.error("Supabase Fetch Error:", error.message);
-      } else if (data) {
+      if (schoolRes.error) {
+        console.error("Supabase Fetch Error:", schoolRes.error.message);
+      } else if (schoolRes.data) {
+        const data = schoolRes.data;
         setSchool({
           school_code: data.school_code || "",
           school_name: data.school_name || "",
@@ -116,6 +206,7 @@ const SchoolProfile = ({ school_id, userRole }) => {
         });
       }
 
+      setOverview(overviewData);
       setLoading(false);
     };
 
@@ -177,7 +268,8 @@ const SchoolProfile = ({ school_id, userRole }) => {
 
       alert("School Profile Updated Successfully!");
       setIsEditing(false);
-      setDashboardRefreshKey((prev) => prev + 1);
+      const refreshedOverview = await fetchSchoolOverview(school_id);
+      setOverview(refreshedOverview);
     }
   };
 
@@ -204,7 +296,7 @@ const SchoolProfile = ({ school_id, userRole }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
         {/* Left Column: School Identity */}
         <div className="lg:col-span-1">
-          <Card className="p-8 text-center h-full flex flex-col justify-center items-center">
+          <Card className="p-8 text-center h-full flex flex-col justify-center items-center overflow-hidden border-slate-200 border-t-4 border-t-teal-600">
             <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-teal-50 mb-6 shrink-0">
               <BuildingOfficeIcon className="w-10 h-10 text-teal-600" />
             </div>
@@ -225,7 +317,7 @@ const SchoolProfile = ({ school_id, userRole }) => {
 
         {/* Right Column: Information / Edit Form */}
         <div className="lg:col-span-2">
-          <Card className="h-full flex flex-col">
+          <Card className="h-full flex flex-col overflow-hidden border-slate-200 border-t-4 border-t-teal-600">
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center shrink-0">
               <h2 className="text-lg font-bold text-slate-800">
                 {isEditing ? "Edit School Details" : "School Information"}
@@ -431,12 +523,302 @@ const SchoolProfile = ({ school_id, userRole }) => {
         </div>
       </div>
 
-      <div className="mt-12">
-        <SchoolFloodDashboard
-          key={dashboardRefreshKey}
-          schoolId={school_id}
-          userRole={userRole}
-        />
+      {/* 4-Card Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          {
+            label: "Total Assets",
+            value: overview.totalAssets,
+            helper: "Registered school inventory",
+            icon: ArchiveBoxIcon,
+            iconBg: "bg-teal-50 text-teal-700 border-teal-100",
+            topAccent: "border-t-teal-500",
+            tab: "asset-master-list",
+          },
+          {
+            label: "Locations",
+            value: overview.totalLocations,
+            helper: `${overview.roomCount} ${overview.roomCount === 1 ? "room" : "rooms"} mapped`,
+            icon: MapPinIcon,
+            iconBg: "bg-sky-50 text-sky-700 border-sky-100",
+            topAccent: "border-t-sky-500",
+            tab: "locations",
+          },
+          {
+            label: "Pending Audit Requests",
+            value: overview.pendingAuditCount,
+            helper: "Marked Audit Requested",
+            icon: QrCodeIcon,
+            iconBg: "bg-amber-50 text-amber-700 border-amber-100",
+            topAccent: "border-t-amber-500",
+            tab: "web-audit",
+          },
+          {
+            label: "Linked Telemetry Stations",
+            value: overview.linkedStationsCount,
+            helper: "iHYDRO river-level feeds",
+            icon: SignalIcon,
+            iconBg: "bg-emerald-50 text-emerald-700 border-emerald-100",
+            topAccent: "border-t-emerald-500",
+            tab: "telemetry-stations",
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          const clickable = typeof navigate === "function";
+          return (
+            <button
+              key={item.label}
+              type="button"
+              disabled={!clickable}
+              onClick={() => clickable && navigate(item.tab)}
+              className={`text-left w-full bg-white rounded-lg border border-slate-200 border-t-4 ${item.topAccent} shadow-xs overflow-hidden p-5 flex items-start justify-between gap-3 transition-colors ${
+                clickable
+                  ? "hover:border-x-slate-300 hover:border-b-slate-300 hover:bg-slate-50/80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  : "cursor-default"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {item.label}
+                </p>
+                <p className="text-2xl font-bold text-slate-900 tabular-nums-ops mt-1">
+                  {item.value}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">{item.helper}</p>
+              </div>
+              <div
+                className={`p-2.5 rounded-lg border shrink-0 ${item.iconBg}`}
+              >
+                <Icon className="w-5 h-5" />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 2-Column Operational Reference Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        {/* Left: Key Contacts & Roles */}
+        <Card className="h-full flex flex-col overflow-hidden border-slate-200 border-t-4 border-t-teal-600">
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UsersIcon className="w-5 h-5 text-teal-700 shrink-0" />
+              <h2 className="text-base font-bold text-slate-800">
+                Key Contacts &amp; Roles
+              </h2>
+            </div>
+            {school.ptj_code && (
+              <Badge variant="neutral">PTJ: {school.ptj_code}</Badge>
+            )}
+          </div>
+
+          <div className="p-6 space-y-5 flex-1">
+            {/* Headmaster */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Headmaster
+              </p>
+              {overview.headmasters.length > 0 ? (
+                <div className="space-y-2">
+                  {overview.headmasters.map((person) => (
+                    <div
+                      key={person.id}
+                      className="p-3 rounded-lg bg-slate-50 border border-slate-200"
+                    >
+                      <p className="text-sm font-bold text-slate-900">
+                        {person.full_name || "Unnamed Staff"}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600 mt-0.5">
+                        {person.email && <span>{person.email}</span>}
+                        {person.phone_no && (
+                          <span className="tabular-nums-ops">
+                            {person.phone_no}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500 italic">Not assigned</p>
+              )}
+            </div>
+
+            {/* Asset Teacher */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Asset Teacher
+              </p>
+              {overview.assetTeachers.length > 0 ? (
+                <div className="space-y-2">
+                  {overview.assetTeachers.map((person) => (
+                    <div
+                      key={person.id}
+                      className="p-3 rounded-lg bg-slate-50 border border-slate-200"
+                    >
+                      <p className="text-sm font-bold text-slate-900">
+                        {person.full_name || "Unnamed Staff"}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600 mt-0.5">
+                        {person.email && <span>{person.email}</span>}
+                        {person.phone_no && (
+                          <span className="tabular-nums-ops">
+                            {person.phone_no}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500 italic">Not assigned</p>
+              )}
+            </div>
+
+            {/* PPD / PTJ & Emergency Contact */}
+            <div className="pt-4 border-t border-slate-100 space-y-2">
+              <div className="flex items-center gap-2">
+                <ShieldExclamationIcon className="w-4 h-4 text-slate-500 shrink-0" />
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  PPD / JPN &amp; Emergency Reference
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
+                    PTJ / State Office
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 mt-1">
+                    {school.ptj_code || "—"}
+                  </p>
+                  <p className="text-slate-600 mt-0.5">
+                    {school.state || "State not specified"}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
+                    School Office &amp; Emergency
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums-ops mt-1">
+                    {school.contact_no || "Not specified"}
+                  </p>
+                  <p className="text-slate-600 mt-0.5">
+                    National Emergency:{" "}
+                    <span className="font-bold text-slate-800 tabular-nums-ops">
+                      999
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        {/* Right: Rooms & Quick Navigation */}
+        <Card className="h-full flex flex-col overflow-hidden border-slate-200 border-t-4 border-t-sky-600">
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+            <BuildingOffice2Icon className="w-5 h-5 text-teal-700 shrink-0" />
+            <h2 className="text-base font-bold text-slate-800">
+              Rooms &amp; Quick Navigation
+            </h2>
+          </div>
+
+          <div className="p-6 space-y-6 flex-1 flex flex-col">
+            {/* Compact Location Breakdown */}
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Location Hierarchy Summary
+              </p>
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: "Blocks", count: overview.blockCount },
+                  { label: "Floors", count: overview.floorCount },
+                  { label: "Rooms", count: overview.roomCount },
+                ].map((tier) => (
+                  <div
+                    key={tier.label}
+                    className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-center"
+                  >
+                    <p className="text-2xl font-bold text-slate-900 tabular-nums-ops">
+                      {tier.count}
+                    </p>
+                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                      {tier.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Quick Navigation Links */}
+            <div className="space-y-2 mt-auto">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Quick Navigation
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  {
+                    label: "Master Asset List",
+                    subtitle: "Browse & filter assets",
+                    tab: "asset-master-list",
+                    icon: ArchiveBoxIcon,
+                  },
+                  canViewAssetsByLocation
+                    ? {
+                        label: "Assets by Location",
+                        subtitle: "Room-by-room inventory",
+                        tab: "assets-by-location",
+                        icon: BuildingOffice2Icon,
+                      }
+                    : {
+                        label: "Location Manager",
+                        subtitle: "View blocks & rooms",
+                        tab: "locations",
+                        icon: MapPinIcon,
+                      },
+                  {
+                    label: "Asset Audit",
+                    subtitle: "Scan QR or request audit",
+                    tab: "web-audit",
+                    icon: QrCodeIcon,
+                  },
+                  {
+                    label: "Telemetry Stations",
+                    subtitle: "Live water-level feeds",
+                    tab: "telemetry-stations",
+                    icon: SignalIcon,
+                  },
+                ].map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <button
+                      key={link.tab}
+                      type="button"
+                      disabled={typeof navigate !== "function"}
+                      onClick={() => navigate?.(link.tab)}
+                      className="group p-3.5 rounded-lg border border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/40 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="p-2 rounded-md bg-slate-100 group-hover:bg-teal-100 text-slate-600 group-hover:text-teal-700 transition-colors shrink-0">
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-800 group-hover:text-teal-900 truncate">
+                            {link.label}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {link.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRightIcon className="w-4 h-4 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </Card>
       </div>
     </div>
   );

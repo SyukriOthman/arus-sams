@@ -211,7 +211,9 @@ function QrModal({ asset, locationPath, schoolName, onClose }) {
       <div className="relative z-10 w-full max-w-sm">
         <Card className="w-full">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-            <h2 className="text-base font-bold text-slate-800">Asset QR Code</h2>
+            <h2 className="text-base font-bold text-slate-800">
+              Asset QR Code
+            </h2>
             <button
               type="button"
               onClick={onClose}
@@ -404,6 +406,10 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const [sortDir, setSortDir] = useState("asc");
 
   const canEdit = userRole === "headmaster" || userRole === "asset_teacher";
+  const canOpenAssetAudit =
+    userRole === "headmaster" ||
+    userRole === "asset_teacher" ||
+    userRole === "standard_teacher";
   const isHeadmaster = userRole === "headmaster";
   const isSuperadmin = userRole === "superadmin";
 
@@ -421,14 +427,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   }, [evidencePreviewUrl]);
 
   const TABS = useMemo(() => {
-    return [
-      "All",
-      "Operational",
-      "Evacuated",
-      "In Repair",
-      "Disposed",
-      "Lost",
-    ];
+    return ["All", "Operational", "Evacuated", "In Repair", "Disposed", "Lost"];
   }, []);
 
   const currentTab =
@@ -457,14 +456,13 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
         (asset.qr_code_id || "")
           .toLowerCase()
           .includes(searchTerm.toLowerCase()) ||
-        (asset.asset_id || "")
-          .toLowerCase()
-          .includes(searchTerm.toLowerCase());
+        (asset.asset_id || "").toLowerCase().includes(searchTerm.toLowerCase());
 
       if (!matchesSearch) return false;
 
       if (currentTab === "All") return true;
-      if (currentTab === "Operational" && asset.status === "Active") return true;
+      if (currentTab === "Operational" && asset.status === "Active")
+        return true;
       if (currentTab === "Evacuated" && Boolean(asset.home_location_id))
         return true;
       if (
@@ -712,7 +710,11 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       } = await supabase.auth.getUser();
 
       if (mode === "request") {
-        const compressedFile = await compressImageFile(evidenceFile, 1024, 0.65);
+        const compressedFile = await compressImageFile(
+          evidenceFile,
+          1024,
+          0.65,
+        );
         const filePath = `${schoolId || "school"}/${asset.asset_id}-${Date.now()}.jpg`;
 
         const { error: uploadError } = await supabase.storage
@@ -883,7 +885,9 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       <AssetAnalytics
         assets={assets}
         title="School Asset Health Overview"
-        onAuditReqClick={canEdit ? () => navigate("web-audit") : undefined}
+        onAuditReqClick={
+          canOpenAssetAudit ? () => navigate("web-audit") : undefined
+        }
       />
 
       {/* Filter and Search Bar */}
@@ -918,206 +922,207 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       </Card>
 
       <Card>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="px-6 py-4 text-left">
+                  <SortButton
+                    label="Tag ID (QR)"
+                    field="qr_code_id"
+                    sortField={sortField}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                </th>
+                <th className="px-6 py-4 text-left">
+                  <SortButton
+                    label="Asset Name"
+                    field="asset_name"
+                    sortField={sortField}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                </th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Category
+                </th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Location
+                </th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Status
+                </th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Last Audited
+                </th>
+                {canEdit && (
+                  <th className="px-6 py-4 text-right text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    Actions
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-slate-200">
+              {sortedAssets.length === 0 ? (
                 <tr>
-                  <th className="px-6 py-4 text-left">
-                    <SortButton
-                      label="Tag ID (QR)"
-                      field="qr_code_id"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onSort={handleSort}
-                    />
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <SortButton
-                      label="Asset Name"
-                      field="asset_name"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onSort={handleSort}
-                    />
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Category
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Location
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Last Audited
-                  </th>
-                  {canEdit && (
-                    <th className="px-6 py-4 text-right text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  )}
+                  <td
+                    colSpan={colSpan}
+                    className="px-6 py-12 text-center text-slate-500"
+                  >
+                    No assets match your search or filter.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-slate-200">
-                {sortedAssets.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={colSpan}
-                      className="px-6 py-12 text-center text-slate-500"
+              ) : (
+                sortedAssets.map((asset) => {
+                  const lastAudit = lastUsageMap[asset.asset_id];
+                  const isBusy = disposingAssetId === asset.asset_id;
+
+                  let statusVariant = "neutral";
+                  if (asset.status === "Active") statusVariant = "success";
+                  else if (asset.status === "Disposal Approved")
+                    statusVariant = "success";
+                  else if (
+                    asset.status === "Audit Requested" ||
+                    asset.status === "Disposal Requested"
+                  )
+                    statusVariant = "brand";
+                  else if (
+                    asset.status === "Under Maintenance" ||
+                    asset.status === "Broken"
+                  )
+                    statusVariant = "warning";
+                  else if (
+                    asset.status === "Lost" ||
+                    asset.status === "Disposed"
+                  )
+                    statusVariant = "danger";
+
+                  return (
+                    <tr
+                      key={asset.asset_id}
+                      className="hover:bg-slate-50 transition-colors"
                     >
-                      No assets match your search or filter.
-                    </td>
-                  </tr>
-                ) : (
-                  sortedAssets.map((asset) => {
-                    const lastAudit = lastUsageMap[asset.asset_id];
-                    const isBusy = disposingAssetId === asset.asset_id;
+                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                        {asset.qr_code_id ? (
+                          <button
+                            onClick={() => setQrModalAsset(asset)}
+                            className="font-mono font-bold text-teal-600 hover:text-teal-700 transition-colors"
+                          >
+                            {asset.qr_code_id}
+                          </button>
+                        ) : (
+                          <Badge variant="warning">No QR</Badge>
+                        )}
+                      </td>
 
-                    let statusVariant = "neutral";
-                    if (asset.status === "Active") statusVariant = "success";
-                    else if (asset.status === "Disposal Approved")
-                      statusVariant = "success";
-                    else if (
-                      asset.status === "Audit Requested" ||
-                      asset.status === "Disposal Requested"
-                    )
-                      statusVariant = "brand";
-                    else if (
-                      asset.status === "Under Maintenance" ||
-                      asset.status === "Broken"
-                    )
-                      statusVariant = "warning";
-                    else if (
-                      asset.status === "Lost" ||
-                      asset.status === "Disposed"
-                    )
-                      statusVariant = "danger";
+                      <td className="px-6 py-4 text-sm font-bold text-slate-900 max-w-[200px] leading-snug">
+                        {asset.asset_name}
+                      </td>
 
-                    return (
-                      <tr
-                        key={asset.asset_id}
-                        className="hover:bg-slate-50 transition-colors"
-                      >
-                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                          {asset.qr_code_id ? (
-                            <button
-                              onClick={() => setQrModalAsset(asset)}
-                              className="font-mono font-bold text-teal-600 hover:text-teal-700 transition-colors"
-                            >
-                              {asset.qr_code_id}
-                            </button>
-                          ) : (
-                            <Badge variant="warning">No QR</Badge>
-                          )}
-                        </td>
+                      <td className="px-6 py-4 text-sm max-w-[220px]">
+                        <span className="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-normal leading-snug">
+                          {asset.category || "Uncategorized"}
+                        </span>
+                      </td>
 
-                        <td className="px-6 py-4 text-sm font-bold text-slate-900 max-w-[200px] leading-snug">
-                          {asset.asset_name}
-                        </td>
-
-                        <td className="px-6 py-4 text-sm max-w-[220px]">
-                          <span className="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-normal leading-snug">
-                            {asset.category || "Uncategorized"}
-                          </span>
-                        </td>
-
-                        <td className="px-6 py-4 text-sm font-medium text-slate-700">
-                          {asset.home_location_id ? (
-                            <div className="space-y-1.5">
-                              <div title={locationPaths[asset.location_id]}>
-                                <span className="block text-[11px] font-medium text-slate-500">
-                                  Current Location:
-                                </span>
-                                <span className="font-bold text-amber-900">
-                                  {getShortLocation(asset.location_id)}
-                                </span>
-                              </div>
-                              <div title={locationPaths[asset.home_location_id]}>
-                                <span className="block text-[11px] font-medium text-slate-500">
-                                  Home Location:
-                                </span>
-                                <span className="text-xs font-medium text-slate-700">
-                                  {getShortLocation(asset.home_location_id)}
-                                </span>
-                              </div>
+                      <td className="px-6 py-4 text-sm font-medium text-slate-700">
+                        {asset.home_location_id ? (
+                          <div className="space-y-1.5">
+                            <div title={locationPaths[asset.location_id]}>
+                              <span className="block text-[11px] font-medium text-slate-500">
+                                Current Location:
+                              </span>
+                              <span className="font-bold text-amber-900">
+                                {getShortLocation(asset.location_id)}
+                              </span>
                             </div>
-                          ) : (
-                            <span title={locationPaths[asset.location_id]}>
-                              {getShortLocation(asset.location_id)}
-                            </span>
-                          )}
-                        </td>
+                            <div title={locationPaths[asset.home_location_id]}>
+                              <span className="block text-[11px] font-medium text-slate-500">
+                                Home Location:
+                              </span>
+                              <span className="text-xs font-medium text-slate-700">
+                                {getShortLocation(asset.home_location_id)}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <span title={locationPaths[asset.location_id]}>
+                            {getShortLocation(asset.location_id)}
+                          </span>
+                        )}
+                      </td>
 
-                        <td className="px-6 py-4 text-sm">
-                          {asset.status === "Disposal Approved" ? (
-                            <Badge variant="success">DISPOSAL APPROVED</Badge>
-                          ) : asset.status === "Disposal Rejected" ||
-                            asset.status === "Rejected" ? (
-                            <Badge variant="danger">DISPOSAL REJECTED</Badge>
-                          ) : asset.status === "Disposal Requested" ? (
-                            <Badge variant="warning">DISPOSAL REQUESTED</Badge>
-                          ) : asset.status === "Disposed" ? (
-                            <Badge variant="danger">DISPOSED</Badge>
-                          ) : asset.status === "Lost" ? (
-                            <Badge variant="danger">LOST</Badge>
-                          ) : asset.home_location_id ? (
-                            <Badge variant="warning">MOVED</Badge>
-                          ) : lastAudit?.usage_status === "In Use" ? (
-                            <Badge variant="success">IN USE</Badge>
-                          ) : (
-                            <Badge variant={statusVariant}>
-                              {asset.status || "Unknown"}
-                            </Badge>
-                          )}
-                        </td>
+                      <td className="px-6 py-4 text-sm">
+                        {asset.status === "Disposal Approved" ? (
+                          <Badge variant="success">DISPOSAL APPROVED</Badge>
+                        ) : asset.status === "Disposal Rejected" ||
+                          asset.status === "Rejected" ? (
+                          <Badge variant="danger">DISPOSAL REJECTED</Badge>
+                        ) : asset.status === "Disposal Requested" ? (
+                          <Badge variant="warning">DISPOSAL REQUESTED</Badge>
+                        ) : asset.status === "Disposed" ? (
+                          <Badge variant="danger">DISPOSED</Badge>
+                        ) : asset.status === "Lost" ? (
+                          <Badge variant="danger">LOST</Badge>
+                        ) : asset.home_location_id ? (
+                          <Badge variant="warning">MOVED</Badge>
+                        ) : lastAudit?.usage_status === "In Use" ? (
+                          <Badge variant="success">IN USE</Badge>
+                        ) : (
+                          <Badge variant={statusVariant}>
+                            {asset.status || "Unknown"}
+                          </Badge>
+                        )}
+                      </td>
 
-                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                          {lastAudit?.verified_at ? (
-                            <span className="text-xs text-slate-600 tabular-nums-ops whitespace-nowrap">
-                              {new Date(
-                                lastAudit.verified_at,
-                              ).toLocaleDateString("en-MY", {
+                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                        {lastAudit?.verified_at ? (
+                          <span className="text-xs text-slate-600 tabular-nums-ops whitespace-nowrap">
+                            {new Date(lastAudit.verified_at).toLocaleDateString(
+                              "en-MY",
+                              {
                                 day: "numeric",
                                 month: "short",
                                 year: "numeric",
-                              })}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-500 italic">
-                              Never audited
-                            </span>
-                          )}
-                        </td>
+                              },
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-500 italic">
+                            Never audited
+                          </span>
+                        )}
+                      </td>
 
-                        {canEdit && (
-                          <td className="px-6 py-4 whitespace-nowrap text-right">
-                            {asset.status === "Disposed" ? (
-                              <button
-                                type="button"
-                                onClick={() => setInfoModalAsset(asset)}
-                                className="p-2 rounded-lg text-sky-600 hover:bg-sky-50 transition-colors inline-flex items-center justify-center"
-                                title="View Disposal Details"
-                              >
-                                <InformationCircleIcon className="w-5 h-5" />
-                              </button>
-                            ) : isHeadmaster &&
-                              asset.status === "Disposal Approved" ? (
-                              <Button
-                                onClick={() =>
-                                  openDisposalModal(asset, "finalize")
-                                }
-                                disabled={isBusy}
-                                variant="danger"
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs whitespace-nowrap"
-                              >
-                                <ArchiveBoxXMarkIcon className="w-4 h-4 shrink-0" />
-                                <span>Dispose Asset</span>
-                              </Button>
-                            ) : (
-                              <div className="flex items-center justify-end gap-1.5">
-                                {asset.status !== "Disposal Requested" &&
-                                  asset.home_location_id && (
+                      {canEdit && (
+                        <td className="px-6 py-4 whitespace-nowrap text-right">
+                          {asset.status === "Disposed" ? (
+                            <button
+                              type="button"
+                              onClick={() => setInfoModalAsset(asset)}
+                              className="p-2 rounded-lg text-sky-600 hover:bg-sky-50 transition-colors inline-flex items-center justify-center"
+                              title="View Disposal Details"
+                            >
+                              <InformationCircleIcon className="w-5 h-5" />
+                            </button>
+                          ) : isHeadmaster &&
+                            asset.status === "Disposal Approved" ? (
+                            <Button
+                              onClick={() =>
+                                openDisposalModal(asset, "finalize")
+                              }
+                              disabled={isBusy}
+                              variant="danger"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs whitespace-nowrap"
+                            >
+                              <ArchiveBoxXMarkIcon className="w-4 h-4 shrink-0" />
+                              <span>Dispose Asset</span>
+                            </Button>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5">
+                              {asset.status !== "Disposal Requested" &&
+                                asset.home_location_id && (
                                   <button
                                     onClick={() => handleReturnToHome(asset)}
                                     className="p-2 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors"
@@ -1127,68 +1132,68 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                                   </button>
                                 )}
 
-                                {asset.qr_code_id ? (
+                              {asset.qr_code_id ? (
+                                <button
+                                  onClick={() => setQrModalAsset(asset)}
+                                  title="View / Print QR Code"
+                                  className="p-2 rounded-lg text-teal-600 hover:bg-teal-50 transition-colors"
+                                >
+                                  <QrCodeIcon className="w-5 h-5" />
+                                </button>
+                              ) : (
+                                <Button
+                                  onClick={() =>
+                                    handleGenerateQR(asset.asset_id)
+                                  }
+                                  disabled={generatingQrFor === asset.asset_id}
+                                  variant="secondary"
+                                  className="px-3 py-1.5 text-xs h-8 whitespace-nowrap"
+                                >
+                                  {generatingQrFor === asset.asset_id
+                                    ? "..."
+                                    : "Generate QR"}
+                                </Button>
+                              )}
+
+                              {asset.status !== "Disposal Requested" && (
+                                <button
+                                  onClick={() => setEditingAsset(asset)}
+                                  className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
+                                  title="Edit"
+                                >
+                                  <PencilSquareIcon className="w-5 h-5" />
+                                </button>
+                              )}
+
+                              {isHeadmaster &&
+                                ![
+                                  "Disposal Requested",
+                                  "Disposal Approved",
+                                  "Disposed",
+                                  "Lost",
+                                ].includes(asset.status) && (
                                   <button
-                                    onClick={() => setQrModalAsset(asset)}
-                                    title="View / Print QR Code"
-                                    className="p-2 rounded-lg text-teal-600 hover:bg-teal-50 transition-colors"
-                                  >
-                                    <QrCodeIcon className="w-5 h-5" />
-                                  </button>
-                                ) : (
-                                  <Button
                                     onClick={() =>
-                                      handleGenerateQR(asset.asset_id)
+                                      openDisposalModal(asset, "request")
                                     }
-                                    disabled={generatingQrFor === asset.asset_id}
-                                    variant="secondary"
-                                    className="px-3 py-1.5 text-xs h-8 whitespace-nowrap"
+                                    disabled={isBusy}
+                                    className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                                    title="Request Disposal (Send to Ministry)"
                                   >
-                                    {generatingQrFor === asset.asset_id
-                                      ? "..."
-                                      : "Generate QR"}
-                                  </Button>
-                                )}
-
-                                {asset.status !== "Disposal Requested" && (
-                                  <button
-                                    onClick={() => setEditingAsset(asset)}
-                                    className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
-                                    title="Edit"
-                                  >
-                                    <PencilSquareIcon className="w-5 h-5" />
+                                    <PaperAirplaneIcon className="w-5 h-5" />
                                   </button>
                                 )}
-
-                                {isHeadmaster &&
-                                  ![
-                                    "Disposal Requested",
-                                    "Disposal Approved",
-                                    "Disposed",
-                                    "Lost",
-                                  ].includes(asset.status) && (
-                                    <button
-                                      onClick={() =>
-                                        openDisposalModal(asset, "request")
-                                      }
-                                      disabled={isBusy}
-                                      className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-                                      title="Request Disposal (Send to Ministry)"
-                                    >
-                                      <PaperAirplaneIcon className="w-5 h-5" />
-                                    </button>
-                                  )}
-                              </div>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                            </div>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
       {/* CUSTOM HEADMASTER DISPOSAL MODAL */}

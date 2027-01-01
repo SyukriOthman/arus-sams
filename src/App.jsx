@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "./supabaseClient";
-import {
-  BellAlertIcon,
-  ArrowRightIcon,
-} from "@heroicons/react/24/outline";
+import { BellAlertIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
 
 // --- 1. HOOKS & CONTEXT ---
 import { useArusAuth } from "./hooks/useArusAuth";
@@ -30,6 +27,7 @@ import SchoolProfile from "./components/SchoolProfile";
 // Telemetry (iHYDRO)
 import EvacuationTracker from "./features/telemetry/EvacuationTracker";
 import FloodAlertsView from "./features/alerts/FloodAlertsView";
+import TelemetryStations from "./pages/TelemetryStations";
 import { getHighestSeverityAlert } from "./features/alerts/floodAlertHelpers";
 
 // --- 4. LEGACY COMPONENTS & PAGES ---
@@ -104,10 +102,10 @@ function isRecoveryUrl() {
 function App() {
   // Routing UI State
   const [currentTab, setCurrentTab] = useState(() =>
-    isRecoveryUrl() ? "update-password" : "web-audit"
+    isRecoveryUrl() ? "update-password" : "web-audit",
   );
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() =>
-    isRecoveryUrl()
+    isRecoveryUrl(),
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingAlerts, setPendingAlerts] = useState([]);
@@ -144,10 +142,10 @@ function App() {
 
   const canManageFloodAlerts = Boolean(
     session &&
-      !mustChangePassword &&
-      !authChecking &&
-      userSchoolId &&
-      (userRole === "headmaster" || userRole === "superadmin")
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    (userRole === "headmaster" || userRole === "superadmin"),
   );
 
   const activePendingAlerts = canManageFloodAlerts ? pendingAlerts : [];
@@ -155,19 +153,19 @@ function App() {
 
   const canReviewMoveRequests = Boolean(
     session &&
-      !mustChangePassword &&
-      !authChecking &&
-      userSchoolId &&
-      userRole === "headmaster"
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    userRole === "headmaster",
   );
   const activePendingMoveCount = canReviewMoveRequests ? pendingMoveCount : 0;
 
   const canManageDisposals = Boolean(
     session &&
-      !mustChangePassword &&
-      !authChecking &&
-      userSchoolId &&
-      userRole === "headmaster"
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    userRole === "headmaster",
   );
   const activeActionableDisposalCount = canManageDisposals
     ? actionableDisposalCount
@@ -179,20 +177,20 @@ function App() {
     setActionableDisposalCount(count);
   }, [canManageDisposals, userSchoolId]);
 
-  const canAccessAssetAudit = Boolean(
+  const canSeeAuditBadge = Boolean(
     session &&
-      !mustChangePassword &&
-      !authChecking &&
-      userSchoolId &&
-      (userRole === "headmaster" || userRole === "asset_teacher")
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    userRole === "asset_teacher",
   );
-  const activePendingAuditCount = canAccessAssetAudit ? pendingAuditCount : 0;
+  const activePendingAuditCount = canSeeAuditBadge ? pendingAuditCount : 0;
 
   const refreshPendingAuditCount = useCallback(async () => {
-    if (!canAccessAssetAudit || !userSchoolId) return;
+    if (!canSeeAuditBadge || !userSchoolId) return;
     const count = await queryPendingAuditCount(userSchoolId);
     setPendingAuditCount(count);
-  }, [canAccessAssetAudit, userSchoolId]);
+  }, [canSeeAuditBadge, userSchoolId]);
 
   const refreshGlobalPendingAlerts = useCallback(async () => {
     if (!canManageFloodAlerts || !userSchoolId) return;
@@ -224,7 +222,7 @@ function App() {
         },
         () => {
           loadPendingAlerts();
-        }
+        },
       )
       .subscribe();
 
@@ -258,7 +256,7 @@ function App() {
         },
         () => {
           loadPendingMoveCount();
-        }
+        },
       )
       .subscribe();
 
@@ -292,7 +290,7 @@ function App() {
         },
         () => {
           loadActionableDisposalCount();
-        }
+        },
       )
       .subscribe();
 
@@ -302,9 +300,9 @@ function App() {
     };
   }, [canManageDisposals, userSchoolId]);
 
-  // Global pending audit count listener for Sidebar badge (Headmaster / Asset Teacher)
+  // Global pending audit count listener for Sidebar badge (Asset Teacher only)
   useEffect(() => {
-    if (!canAccessAssetAudit || !userSchoolId) return;
+    if (!canSeeAuditBadge || !userSchoolId) return;
     let cancelled = false;
 
     async function loadPendingAuditCount() {
@@ -326,7 +324,7 @@ function App() {
         },
         () => {
           loadPendingAuditCount();
-        }
+        },
       )
       .subscribe();
 
@@ -334,7 +332,7 @@ function App() {
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [canAccessAssetAudit, userSchoolId]);
+  }, [canSeeAuditBadge, userSchoolId]);
 
   const navigate = (tab) => {
     // Clean up URL path & recovery flag when returning to normal login
@@ -388,8 +386,8 @@ function App() {
     topTier === "danger"
       ? "bg-red-600 text-white border-b border-red-700"
       : topTier === "warning"
-      ? "bg-orange-500 text-white border-b border-orange-600"
-      : "bg-amber-400 text-slate-900 border-b border-amber-500";
+        ? "bg-orange-500 text-white border-b border-orange-600"
+        : "bg-amber-400 text-slate-900 border-b border-amber-500";
   const bannerBadgeStyle =
     topTier === "alert"
       ? "bg-slate-900/15 text-slate-900 border-slate-900/20"
@@ -425,7 +423,9 @@ function App() {
         {activePendingAlerts.length > 0 &&
           topAlert &&
           currentTab !== "flood-alerts" && (
-            <div className={`sticky top-14 md:top-0 z-20 px-4 md:px-10 py-2.5 shadow-sm ${bannerStyle}`}>
+            <div
+              className={`sticky top-14 md:top-0 z-20 px-4 md:px-10 py-2.5 shadow-sm ${bannerStyle}`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <BellAlertIcon className="w-5 h-5 shrink-0 animate-pulse" />
@@ -478,6 +478,9 @@ function App() {
               onNavigate={navigate}
             />
           )}
+          {currentTab === "telemetry-stations" && (
+            <TelemetryStations schoolId={userSchoolId} userRole={userRole} />
+          )}
           {currentTab === "admin-management" && (
             <AdminDashboard
               schoolId={userSchoolId}
@@ -485,7 +488,11 @@ function App() {
             />
           )}
           {currentTab === "school" && (
-            <SchoolProfile school_id={userSchoolId} userRole={userRole} />
+            <SchoolProfile
+              school_id={userSchoolId}
+              userRole={userRole}
+              navigate={navigate}
+            />
           )}
           {currentTab === "evacuation-orders" && (
             <EvacuationTracker
@@ -528,6 +535,7 @@ function App() {
           {currentTab === "web-audit" && (
             <WebAudit
               user={session}
+              userRole={userRole}
               schoolId={userSchoolId}
               onAuditsChanged={refreshPendingAuditCount}
             />

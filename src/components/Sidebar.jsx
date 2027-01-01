@@ -17,6 +17,7 @@ import {
   ExclamationTriangleIcon,
   ArrowsRightLeftIcon,
   BellAlertIcon,
+  SignalIcon,
 } from "@heroicons/react/24/outline";
 
 const NAV_ITEMS = [
@@ -45,6 +46,12 @@ const NAV_ITEMS = [
     icon: BellAlertIcon,
     allowedRoles: ["headmaster", "superadmin"],
     requiresSchoolId: true,
+  },
+  {
+    id: "telemetry-stations",
+    label: "Telemetry Stations",
+    icon: SignalIcon,
+    allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
   },
   {
     id: "assets-by-location",
@@ -86,7 +93,7 @@ const NAV_ITEMS = [
     id: "web-audit",
     label: "Asset Audit",
     icon: QrCodeIcon,
-    allowedRoles: ["headmaster", "asset_teacher"],
+    allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
   },
   {
     id: "school",
@@ -110,14 +117,14 @@ function readCachedEmergencyStatus(schoolId) {
 
   try {
     const raw = window.localStorage.getItem(
-      `arus_sams_evacuation_cache_${schoolId}`
+      `arus_sams_evacuation_cache_${schoolId}`,
     );
     if (!raw) return { active: false, isDraft: false };
 
     const parsed = JSON.parse(raw);
     const orders = Array.isArray(parsed?.orders) ? parsed.orders : [];
     const hasActiveOrders = orders.some((o) =>
-      ["pending", "in_progress"].includes(o?.status)
+      ["pending", "in_progress"].includes(o?.status),
     );
     const isDraft =
       Boolean(parsed?.isOfflineDraft) ||
@@ -210,7 +217,7 @@ export default function Sidebar({
         },
         () => {
           refreshStatus();
-        }
+        },
       )
       .subscribe();
 
@@ -329,13 +336,13 @@ export default function Sidebar({
                         ? isDraftEmergency
                           ? "bg-amber-700 font-semibold text-white border-amber-300"
                           : isEmergency
-                          ? "bg-red-700 font-semibold text-white border-red-300"
-                          : "bg-slate-800 font-semibold text-white border-teal-400"
+                            ? "bg-red-700 font-semibold text-white border-red-300"
+                            : "bg-slate-800 font-semibold text-white border-teal-400"
                         : isDraftEmergency
-                        ? "bg-amber-950/50 text-amber-200 hover:bg-amber-900/60 border-amber-600 font-semibold"
-                        : isEmergency
-                        ? "bg-red-950/50 text-red-200 hover:bg-red-900/60 border-red-600 font-semibold"
-                        : "text-slate-300 hover:bg-slate-800/80 hover:text-white border-transparent font-medium"
+                          ? "bg-amber-950/50 text-amber-200 hover:bg-amber-900/60 border-amber-600 font-semibold"
+                          : isEmergency
+                            ? "bg-red-950/50 text-red-200 hover:bg-red-900/60 border-red-600 font-semibold"
+                            : "text-slate-300 hover:bg-slate-800/80 hover:text-white border-transparent font-medium"
                     }`}
                   >
                     <span className="flex items-center gap-3">
@@ -345,11 +352,11 @@ export default function Sidebar({
                             ? isActive
                               ? "text-white animate-pulse"
                               : isDraftEmergency
-                              ? "text-amber-300 animate-pulse"
-                              : "text-red-300 animate-pulse"
+                                ? "text-amber-300 animate-pulse"
+                                : "text-red-300 animate-pulse"
                             : isActive
-                            ? "text-teal-300"
-                            : "text-slate-400"
+                              ? "text-teal-300"
+                              : "text-slate-400"
                         }`}
                       />
                       <span>{item.label}</span>
@@ -385,9 +392,9 @@ export default function Sidebar({
                         </span>
                       )}
                     {item.id === "web-audit" &&
-                      (role === "headmaster" || role === "asset_teacher") &&
+                      role === "asset_teacher" &&
                       pendingAuditCount > 0 && (
-                        <span className="bg-indigo-500 text-white text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
+                        <span className="bg-amber-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
                           {pendingAuditCount}
                         </span>
                       )}
