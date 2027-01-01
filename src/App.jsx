@@ -36,6 +36,7 @@ import { getHighestSeverityAlert } from "./features/alerts/floodAlertHelpers";
 // Asset Management
 import AssetMasterList from "./features/assets/AssetMasterList";
 import AssetMoveRequests from "./features/assets/AssetMoveRequests";
+import AssetDisposalView from "./features/assets/AssetDisposalView";
 import AssetRegistration from "./pages/AssetRegistration";
 import AssetsByLocation from "./pages/AssetsByLocation";
 import WebAudit from "./pages/WebAudit";
@@ -53,6 +54,28 @@ async function queryPendingFloodAlerts(schoolId) {
     .order("created_at", { ascending: false });
   if (error || !data) return [];
   return data;
+}
+
+async function queryPendingMoveCount(schoolId) {
+  if (!schoolId) return 0;
+  const { count, error } = await supabase
+    .from("asset_move_requests")
+    .select("*", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("status", "pending");
+  if (error) return 0;
+  return count ?? 0;
+}
+
+async function queryActionableDisposalCount(schoolId) {
+  if (!schoolId) return 0;
+  const { count, error } = await supabase
+    .from("assets")
+    .select("*", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("status", "Disposal Approved");
+  if (error) return 0;
+  return count ?? 0;
 }
 
 function isRecoveryUrl() {
@@ -77,6 +100,8 @@ function App() {
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingAlerts, setPendingAlerts] = useState([]);
+  const [pendingMoveCount, setPendingMoveCount] = useState(0);
+  const [actionableDisposalCount, setActionableDisposalCount] = useState(0);
 
   // Bring in all the complex logic from our Custom Hook
   const {
@@ -115,6 +140,32 @@ function App() {
 
   const activePendingAlerts = canManageFloodAlerts ? pendingAlerts : [];
   const topAlert = getHighestSeverityAlert(activePendingAlerts);
+
+  const canReviewMoveRequests = Boolean(
+    session &&
+      !mustChangePassword &&
+      !authChecking &&
+      userSchoolId &&
+      userRole === "headmaster"
+  );
+  const activePendingMoveCount = canReviewMoveRequests ? pendingMoveCount : 0;
+
+  const canManageDisposals = Boolean(
+    session &&
+      !mustChangePassword &&
+      !authChecking &&
+      userSchoolId &&
+      userRole === "headmaster"
+  );
+  const activeActionableDisposalCount = canManageDisposals
+    ? actionableDisposalCount
+    : 0;
+
+  const refreshActionableDisposalCount = useCallback(async () => {
+    if (!canManageDisposals || !userSchoolId) return;
+    const count = await queryActionableDisposalCount(userSchoolId);
+    setActionableDisposalCount(count);
+  }, [canManageDisposals, userSchoolId]);
 
   const refreshGlobalPendingAlerts = useCallback(async () => {
     if (!canManageFloodAlerts || !userSchoolId) return;
@@ -155,6 +206,74 @@ function App() {
       supabase.removeChannel(channel);
     };
   }, [canManageFloodAlerts, userSchoolId]);
+
+  // Global pending move-request count listener for Sidebar badge (Headmaster only)
+  useEffect(() => {
+    if (!canReviewMoveRequests || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadPendingMoveCount() {
+      const count = await queryPendingMoveCount(userSchoolId);
+      if (!cancelled) setPendingMoveCount(count);
+    }
+
+    loadPendingMoveCount();
+
+    const channel = supabase
+      .channel(`global-move-requests-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "asset_move_requests",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadPendingMoveCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canReviewMoveRequests, userSchoolId]);
+
+  // Global actionable disposal count listener for Sidebar badge (Headmaster only)
+  useEffect(() => {
+    if (!canManageDisposals || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadActionableDisposalCount() {
+      const count = await queryActionableDisposalCount(userSchoolId);
+      if (!cancelled) setActionableDisposalCount(count);
+    }
+
+    loadActionableDisposalCount();
+
+    const channel = supabase
+      .channel(`global-asset-disposals-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "assets",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadActionableDisposalCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canManageDisposals, userSchoolId]);
 
   const navigate = (tab) => {
     // Clean up URL path & recovery flag when returning to normal login
@@ -232,6 +351,8 @@ function App() {
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
         pendingAlertsCount={activePendingAlerts.length}
+        pendingMoveCount={activePendingMoveCount}
+        actionableDisposalCount={activeActionableDisposalCount}
       />
 
       {/* MAIN CONTENT AREA */}
@@ -323,6 +444,13 @@ function App() {
           )}
           {currentTab === "asset-move-requests" && (
             <AssetMoveRequests schoolId={userSchoolId} userRole={userRole} />
+          )}
+          {currentTab === "asset-disposal" && (
+            <AssetDisposalView
+              schoolId={userSchoolId}
+              userRole={userRole}
+              onDisposalsChanged={refreshActionableDisposalCount}
+            />
           )}
           {currentTab === "locations" && (
             <LocationManager user={session} schoolId={userSchoolId} />

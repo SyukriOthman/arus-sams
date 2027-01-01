@@ -9,6 +9,7 @@ import {
   BuildingOffice2Icon,
   UsersIcon,
   ArchiveBoxIcon,
+  ArchiveBoxXMarkIcon,
   PencilSquareIcon,
   ShieldCheckIcon,
   ArrowRightOnRectangleIcon,
@@ -57,6 +58,12 @@ const NAV_ITEMS = [
     icon: ArrowsRightLeftIcon,
     // A Standard Teacher asks the Asset Teacher in person.
     allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
+  },
+  {
+    id: "asset-disposal",
+    label: "Asset Disposal",
+    icon: ArchiveBoxXMarkIcon,
+    allowedRoles: ["headmaster"],
   },
   {
     id: "asset-registration",
@@ -163,6 +170,8 @@ export default function Sidebar({
   sidebarOpen,
   setSidebarOpen,
   pendingAlertsCount = 0,
+  pendingMoveCount = 0,
+  actionableDisposalCount = 0,
 }) {
   const role = session?.role || userRole || "";
   const activeSchoolId = schoolId || session?.school_id;
@@ -360,6 +369,20 @@ export default function Sidebar({
                         {pendingAlertsCount}
                       </span>
                     )}
+                    {item.id === "asset-move-requests" &&
+                      role === "headmaster" &&
+                      pendingMoveCount > 0 && (
+                        <span className="bg-amber-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
+                          {pendingMoveCount}
+                        </span>
+                      )}
+                    {item.id === "asset-disposal" &&
+                      role === "headmaster" &&
+                      actionableDisposalCount > 0 && (
+                        <span className="bg-emerald-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
+                          {actionableDisposalCount}
+                        </span>
+                      )}
                   </button>
                 </div>
               );
