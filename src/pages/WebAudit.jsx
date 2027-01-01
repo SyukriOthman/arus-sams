@@ -61,6 +61,64 @@ function buildLocationPath(locationId, allLocations) {
   return parts.join(' › ') || 'Unassigned'
 }
 
+function getShortLocationName(locationId, allLocations) {
+  if (!locationId || !allLocations.length) return 'Unassigned'
+  const found = allLocations.find((l) => l.location_id === locationId)
+  return found?.location_name || 'Unassigned'
+}
+
+function formatShortDate(value) {
+  if (!value) return null
+  return new Date(value).toLocaleDateString('en-MY', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+// Overrides unlayered global max-width: 240px in index.css so <colgroup> widths hold
+const CELL_UNLOCK = { maxWidth: 'none' }
+
+async function fetchPendingAuditRequests(schoolId) {
+  if (!schoolId) {
+    return { pendingAssets: [], locations: [], lastAuditedMap: {} }
+  }
+
+  const [assetsRes, locsRes] = await Promise.all([
+    supabase
+      .from('assets')
+      .select('asset_id, asset_name, registration_no, qr_code_id, category, status, csp_height, location_id')
+      .eq('school_id', schoolId)
+      .eq('status', 'Audit Requested')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('locations')
+      .select('location_id, location_name, parent_location_id')
+      .eq('school_id', schoolId),
+  ])
+
+  const pendingAssets = assetsRes.data || []
+  const locations = locsRes.data || []
+  const lastAuditedMap = {}
+
+  if (pendingAssets.length > 0) {
+    const assetIds = pendingAssets.map((a) => a.asset_id)
+    const { data: inspections } = await supabase
+      .from('asset_inspection')
+      .select('asset_id, verified_at')
+      .in('asset_id', assetIds)
+      .order('verified_at', { ascending: false })
+
+    ;(inspections || []).forEach((row) => {
+      if (!lastAuditedMap[row.asset_id] && row.verified_at) {
+        lastAuditedMap[row.asset_id] = row.verified_at
+      }
+    })
+  }
+
+  return { pendingAssets, locations, lastAuditedMap }
+}
+
 function QrScannerBox({ onDecoded, onClose, lastScannedCode }) {
   const containerId = 'audit-qr-reader'
   const [errorMsg, setErrorMsg] = useState('')
@@ -196,7 +254,7 @@ function QrScannerBox({ onDecoded, onClose, lastScannedCode }) {
   )
 }
 
-export default function WebAudit({ user }) {
+export default function WebAudit({ user, schoolId, onAuditsChanged }) {
   const [inputTab, setInputTab] = useState('manual')
   const [manualInput, setManualInput] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
@@ -222,9 +280,14 @@ export default function WebAudit({ user }) {
   const [submitted, setSubmitted] = useState(null)
 
   const [recentAudits, setRecentAudits] = useState([])
+  const [pendingAuditAssets, setPendingAuditAssets] = useState([])
+  const [pendingLoading, setPendingLoading] = useState(false)
+  const [auditLocations, setAuditLocations] = useState([])
+  const [lastAuditedMap, setLastAuditedMap] = useState({})
   const fileScannerRef = useRef(null)
 
   const userId = user?.id
+  const activeSchoolId = schoolId || user?.school_id
 
   const fetchRecentAudits = useCallback(async (staffId = userId) => {
     if (!staffId) return
@@ -239,12 +302,77 @@ export default function WebAudit({ user }) {
     if (data) setRecentAudits(data)
   }, [userId])
 
+  const refreshPendingAudits = useCallback(async () => {
+    if (!activeSchoolId) return
+    setPendingLoading(true)
+    try {
+      const res = await fetchPendingAuditRequests(activeSchoolId)
+      setPendingAuditAssets(res.pendingAssets)
+      setAuditLocations(res.locations)
+      setLastAuditedMap(res.lastAuditedMap)
+    } finally {
+      setPendingLoading(false)
+    }
+  }, [activeSchoolId])
+
   useEffect(() => {
     if (!userId) return
     queueMicrotask(() => {
       void fetchRecentAudits(userId)
     })
   }, [userId, fetchRecentAudits])
+
+  useEffect(() => {
+    if (!activeSchoolId) return
+    let ignore = false
+
+    async function loadPending() {
+      setPendingLoading(true)
+      try {
+        const res = await fetchPendingAuditRequests(activeSchoolId)
+        if (ignore) return
+        setPendingAuditAssets(res.pendingAssets)
+        setAuditLocations(res.locations)
+        setLastAuditedMap(res.lastAuditedMap)
+      } finally {
+        if (!ignore) setPendingLoading(false)
+      }
+    }
+
+    void loadPending()
+
+    const channel = supabase
+      .channel(`web-audit-pending-${activeSchoolId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'assets',
+          filter: `school_id=eq.${activeSchoolId}`,
+        },
+        () => {
+          void loadPending()
+        },
+      )
+      .subscribe()
+
+    return () => {
+      ignore = true
+      supabase.removeChannel(channel)
+    }
+  }, [activeSchoolId])
+
+  const handleStartPendingAudit = useCallback(
+    (pendingAsset) => {
+      setLocationPath(buildLocationPath(pendingAsset.location_id, auditLocations))
+      setLastScannedCode(pendingAsset.qr_code_id || '')
+      setAssetError(null)
+      setCameraOpen(false)
+      setAsset(pendingAsset)
+    },
+    [auditLocations],
+  )
 
   const lookupAsset = useCallback(async (qrValue) => {
     const normalized = (qrValue || '').trim().toUpperCase()
@@ -391,6 +519,8 @@ export default function WebAudit({ user }) {
       }
 
       await fetchRecentAudits(user?.id)
+      await refreshPendingAudits()
+      if (onAuditsChanged) onAuditsChanged()
       setSubmitted({
         assetName: asset.asset_name,
         qrId: asset.qr_code_id,
@@ -495,7 +625,120 @@ export default function WebAudit({ user }) {
       />
 
       {!asset ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="space-y-6">
+          {/* PENDING AUDIT REQUESTS QUEUE */}
+          <Card className="overflow-hidden border-indigo-200 border-t-4 border-t-indigo-500">
+            <div className="px-5 py-4 sm:px-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base md:text-lg font-bold text-slate-800">
+                  Pending Audit Requests
+                </h2>
+                {pendingAuditAssets.length > 0 && (
+                  <span className="px-2 py-0.5 text-xs font-bold tabular-nums-ops rounded-full bg-indigo-600 text-white">
+                    {pendingAuditAssets.length}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs font-medium text-slate-500">
+                Assets flagged for physical condition verification
+              </span>
+            </div>
+
+            {pendingLoading && pendingAuditAssets.length === 0 ? (
+              <div className="py-8 px-5 text-center text-sm font-medium text-slate-500">
+                Loading pending audit requests...
+              </div>
+            ) : pendingAuditAssets.length === 0 ? (
+              <div className="py-8 px-4 text-center bg-slate-50/70">
+                <CheckCircleIcon className="w-8 h-8 text-emerald-500 mx-auto mb-1.5" />
+                <p className="text-sm font-bold text-slate-700">
+                  No pending audit requests
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Assets marked as Audit Requested will appear here for quick verification.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table-fixed w-full min-w-[680px] divide-y divide-slate-200 text-sm">
+                  <colgroup>
+                    <col className="w-[32%]" />
+                    <col className="w-[26%]" />
+                    <col className="w-[22%]" />
+                    <col className="w-[20%]" />
+                  </colgroup>
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                        Asset
+                      </th>
+                      <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                        Location
+                      </th>
+                      <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                        Last Audited
+                      </th>
+                      <th className="px-5 py-3 text-right align-top text-xs font-bold text-slate-500 uppercase">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 bg-white">
+                    {pendingAuditAssets.map((item) => {
+                      const lastVerified = lastAuditedMap[item.asset_id]
+                      return (
+                        <tr key={item.asset_id} className="hover:bg-slate-50">
+                          <td className="px-5 py-3.5 align-top" style={CELL_UNLOCK}>
+                            <div className="font-bold text-slate-900 text-sm">
+                              {item.asset_name}
+                            </div>
+                            <div className="font-mono text-xs text-slate-500">
+                              {item.qr_code_id || item.asset_id}
+                            </div>
+                          </td>
+                          <td
+                            className="px-5 py-3.5 align-top text-slate-700"
+                            style={CELL_UNLOCK}
+                          >
+                            <span title={buildLocationPath(item.location_id, auditLocations)}>
+                              {getShortLocationName(item.location_id, auditLocations)}
+                            </span>
+                          </td>
+                          <td
+                            className="px-5 py-3.5 align-top whitespace-nowrap"
+                            style={CELL_UNLOCK}
+                          >
+                            {lastVerified ? (
+                              <span className="text-xs text-slate-600 tabular-nums-ops whitespace-nowrap">
+                                {formatShortDate(lastVerified)}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-500 italic">
+                                Never audited
+                              </span>
+                            )}
+                          </td>
+                          <td
+                            className="px-5 py-3.5 align-top text-right whitespace-nowrap"
+                            style={CELL_UNLOCK}
+                          >
+                            <Button
+                              size="sm"
+                              onClick={() => handleStartPendingAudit(item)}
+                            >
+                              Audit Now
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-4">
             <Card className="p-6 space-y-5">
               <div className="flex gap-2 flex-wrap border-b border-slate-200 pb-3">
@@ -644,6 +887,7 @@ export default function WebAudit({ user }) {
               )}
             </Card>
           </div>
+        </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

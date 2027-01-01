@@ -172,6 +172,7 @@ export default function Sidebar({
   pendingAlertsCount = 0,
   pendingMoveCount = 0,
   actionableDisposalCount = 0,
+  pendingAuditCount = 0,
 }) {
   const role = session?.role || userRole || "";
   const activeSchoolId = schoolId || session?.school_id;
@@ -381,6 +382,13 @@ export default function Sidebar({
                       actionableDisposalCount > 0 && (
                         <span className="bg-emerald-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
                           {actionableDisposalCount}
+                        </span>
+                      )}
+                    {item.id === "web-audit" &&
+                      (role === "headmaster" || role === "asset_teacher") &&
+                      pendingAuditCount > 0 && (
+                        <span className="bg-indigo-500 text-white text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
+                          {pendingAuditCount}
                         </span>
                       )}
                   </button>

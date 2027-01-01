@@ -78,6 +78,17 @@ async function queryActionableDisposalCount(schoolId) {
   return count ?? 0;
 }
 
+async function queryPendingAuditCount(schoolId) {
+  if (!schoolId) return 0;
+  const { count, error } = await supabase
+    .from("assets")
+    .select("*", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("status", "Audit Requested");
+  if (error) return 0;
+  return count ?? 0;
+}
+
 function isRecoveryUrl() {
   if (typeof window === "undefined") return false;
   const path = window.location.pathname;
@@ -102,6 +113,7 @@ function App() {
   const [pendingAlerts, setPendingAlerts] = useState([]);
   const [pendingMoveCount, setPendingMoveCount] = useState(0);
   const [actionableDisposalCount, setActionableDisposalCount] = useState(0);
+  const [pendingAuditCount, setPendingAuditCount] = useState(0);
 
   // Bring in all the complex logic from our Custom Hook
   const {
@@ -166,6 +178,21 @@ function App() {
     const count = await queryActionableDisposalCount(userSchoolId);
     setActionableDisposalCount(count);
   }, [canManageDisposals, userSchoolId]);
+
+  const canAccessAssetAudit = Boolean(
+    session &&
+      !mustChangePassword &&
+      !authChecking &&
+      userSchoolId &&
+      (userRole === "headmaster" || userRole === "asset_teacher")
+  );
+  const activePendingAuditCount = canAccessAssetAudit ? pendingAuditCount : 0;
+
+  const refreshPendingAuditCount = useCallback(async () => {
+    if (!canAccessAssetAudit || !userSchoolId) return;
+    const count = await queryPendingAuditCount(userSchoolId);
+    setPendingAuditCount(count);
+  }, [canAccessAssetAudit, userSchoolId]);
 
   const refreshGlobalPendingAlerts = useCallback(async () => {
     if (!canManageFloodAlerts || !userSchoolId) return;
@@ -275,6 +302,40 @@ function App() {
     };
   }, [canManageDisposals, userSchoolId]);
 
+  // Global pending audit count listener for Sidebar badge (Headmaster / Asset Teacher)
+  useEffect(() => {
+    if (!canAccessAssetAudit || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadPendingAuditCount() {
+      const count = await queryPendingAuditCount(userSchoolId);
+      if (!cancelled) setPendingAuditCount(count);
+    }
+
+    loadPendingAuditCount();
+
+    const channel = supabase
+      .channel(`global-asset-audits-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "assets",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadPendingAuditCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canAccessAssetAudit, userSchoolId]);
+
   const navigate = (tab) => {
     // Clean up URL path & recovery flag when returning to normal login
     if (tab === "login" && isPasswordRecovery) {
@@ -353,6 +414,7 @@ function App() {
         pendingAlertsCount={activePendingAlerts.length}
         pendingMoveCount={activePendingMoveCount}
         actionableDisposalCount={activeActionableDisposalCount}
+        pendingAuditCount={activePendingAuditCount}
       />
 
       {/* MAIN CONTENT AREA */}
@@ -463,7 +525,13 @@ function App() {
               navigate={navigate}
             />
           )}
-          {currentTab === "web-audit" && <WebAudit user={session} />}
+          {currentTab === "web-audit" && (
+            <WebAudit
+              user={session}
+              schoolId={userSchoolId}
+              onAuditsChanged={refreshPendingAuditCount}
+            />
+          )}
         </div>
       </div>
     </div>

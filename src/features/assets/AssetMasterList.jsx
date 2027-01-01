@@ -425,7 +425,6 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       "All",
       "Operational",
       "Evacuated",
-      "Request for Audit",
       "In Repair",
       "Disposed",
       "Lost",
@@ -435,6 +434,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const currentTab =
     activeTab === "Move Requests" ||
     activeTab === "Disposal Requests" ||
+    activeTab === "Request for Audit" ||
     !TABS.includes(activeTab)
       ? "Operational"
       : activeTab;
@@ -466,11 +466,6 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       if (currentTab === "All") return true;
       if (currentTab === "Operational" && asset.status === "Active") return true;
       if (currentTab === "Evacuated" && Boolean(asset.home_location_id))
-        return true;
-      if (
-        currentTab === "Request for Audit" &&
-        asset.status === "Audit Requested"
-      )
         return true;
       if (
         currentTab === "In Repair" &&
@@ -885,7 +880,11 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
         </div>
       </Card>
 
-      <AssetAnalytics assets={assets} title="School Asset Health Overview" />
+      <AssetAnalytics
+        assets={assets}
+        title="School Asset Health Overview"
+        onAuditReqClick={canEdit ? () => navigate("web-audit") : undefined}
+      />
 
       {/* Filter and Search Bar */}
       <Card className="p-4 flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center">

@@ -9,7 +9,11 @@ import {
   MagnifyingGlassCircleIcon,
 } from "@heroicons/react/24/outline";
 
-export default function AssetAnalytics({ assets, title = "Asset Intelligence" }) {
+export default function AssetAnalytics({
+  assets,
+  title = "Asset Intelligence",
+  onAuditReqClick,
+}) {
   if (!assets || assets.length === 0) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
@@ -63,12 +67,26 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
         </div>
 
         {/* Audit Requested */}
-        <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-200">
-          <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
-            <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
-          </p>
-          <p className="text-3xl font-black tabular-nums-ops text-indigo-800 mt-1">{auditReq}</p>
-        </div>
+        {onAuditReqClick ? (
+          <button
+            type="button"
+            onClick={onAuditReqClick}
+            title="Open Asset Audit queue"
+            className="bg-indigo-50 p-4 rounded-lg border border-indigo-200 text-left cursor-pointer hover:bg-indigo-100/80 hover:border-indigo-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
+              <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
+            </p>
+            <p className="text-3xl font-black tabular-nums-ops text-indigo-800 mt-1">{auditReq}</p>
+          </button>
+        ) : (
+          <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-200">
+            <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
+              <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
+            </p>
+            <p className="text-3xl font-black tabular-nums-ops text-indigo-800 mt-1">{auditReq}</p>
+          </div>
+        )}
 
         {/* Disposal Requested / Approved */}
         <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
