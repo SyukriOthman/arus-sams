@@ -12,7 +12,7 @@ import {
   ArrowPathIcon 
 } from "@heroicons/react/24/outline";
 
-export default function AdminAddStaffForm({ schoolId, onSuccess }) {
+export default function AdminAddStaffForm({ schoolId, schoolName, onSuccess }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -91,7 +91,9 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
         </div>
         <h2 className="text-2xl font-bold text-slate-800">Register School Staff Profile</h2>
       </div>
-      <p className="text-sm text-slate-500 mb-8">Complete personnel provisioning for the institutional tenant.</p>
+      <p className="text-sm text-slate-500 mb-8">
+        Add a new staff member to {schoolName || "this school"}.
+      </p>
       
       <form onSubmit={handleRegisterStaff} className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -103,7 +105,7 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
             required 
           />
           <Select 
-            label="Workspace Scope" 
+            label="Staff Role" 
             value={role} 
             onChange={(e) => setRole(e.target.value)} 
             options={roleOptions}
@@ -145,11 +147,11 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
 
         <div className="pt-6 border-t border-slate-100">
           <Input 
-            label="System Password" 
+            label="Temporary Password" 
             type="text" 
             value={password} 
             onChange={(e) => setPassword(e.target.value)} 
-            hint={PASSWORD_HINT}
+            hint={`${PASSWORD_HINT} — for initial sign-in`}
             error={errorFor("password", password)}
             required 
             className="bg-red-50/30"
@@ -169,12 +171,12 @@ export default function AdminAddStaffForm({ schoolId, onSuccess }) {
           {isUploading ? (
             <>
               <ArrowPathIcon className="w-5 h-5 animate-spin" />
-              Provisioning...
+              Registering...
             </>
           ) : (
             <>
               <CheckCircleIcon className="w-5 h-5" />
-              Provision Complete Staff Identity
+              Register Staff
             </>
           )}
         </Button>

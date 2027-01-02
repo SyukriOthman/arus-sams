@@ -236,6 +236,7 @@ const AdminDashboard = ({ schoolId, onNavigate }) => {
         {activeTab === "register" && (
           <AdminAddStaffForm 
             schoolId={schoolId} 
+            schoolName={schoolName}
             onSuccess={() => setActiveTab("manage")} 
           />
         )}
