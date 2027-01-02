@@ -4,7 +4,6 @@ import Card from "../../components/ui/Card";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import {
-  areDemoControlsEnabled,
   formatEvacuationFeedback,
   formatMetric,
   formatSimulateFeedback,
@@ -115,7 +114,7 @@ export default function FloodAlertsView({
   const canVerifyAlerts = ["headmaster", "asset_teacher", "superadmin"].includes(
     String(userRole || "").toLowerCase()
   );
-  const showDemoControls = canVerifyAlerts && areDemoControlsEnabled();
+  const showDemoControls = canVerifyAlerts;
 
   const applyAlertRows = useCallback(async (rows, isCancelled = () => false) => {
     const { pending, history, broadcastIds } = partitionAlerts(rows);

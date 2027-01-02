@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  areDemoControlsEnabled,
   formatEvacuationFeedback,
   formatMetric,
   formatSimulateFeedback,
@@ -136,18 +135,4 @@ test("resolveDemoWarningStatus tracks warning lifecycle transitions", () => {
     "dismissed"
   );
   assert.equal(resolveDemoWarningStatus(demo, [], []), "pending_verification");
-});
-
-test("areDemoControlsEnabled is false in prod without flag and true in DEV or with flag", () => {
-  assert.equal(areDemoControlsEnabled({ DEV: false }), false);
-  assert.equal(
-    areDemoControlsEnabled({ DEV: false, VITE_ENABLE_ALERT_SIMULATION: "false" }),
-    false
-  );
-  assert.equal(areDemoControlsEnabled({}), false);
-  assert.equal(areDemoControlsEnabled({ DEV: true }), true);
-  assert.equal(
-    areDemoControlsEnabled({ DEV: false, VITE_ENABLE_ALERT_SIMULATION: "true" }),
-    true
-  );
 });

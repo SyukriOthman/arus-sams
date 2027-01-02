@@ -3,12 +3,6 @@
 
 export const TIER_SEVERITY = { danger: 3, warning: 2, alert: 1 };
 
-export function areDemoControlsEnabled(env = import.meta?.env) {
-  return (
-    Boolean(env?.DEV) || env?.VITE_ENABLE_ALERT_SIMULATION === "true"
-  );
-}
-
 export function getHighestSeverityAlert(alerts) {
   if (!alerts || alerts.length === 0) return null;
   return alerts.reduce((best, current) => {
