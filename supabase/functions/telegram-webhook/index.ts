@@ -36,6 +36,12 @@ function appendStatusLine(
   return base ? `${base}\n\n${statusLine}` : statusLine;
 }
 
+function normalizeTelegramUsername(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.trim().replace(/^@+/, "");
+  return cleaned || null;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -86,6 +92,23 @@ Deno.serve(async (req) => {
           .maybeSingle();
 
         if (tgRow?.staff_id) {
+          const refreshedUsername = normalizeTelegramUsername(
+            cb.from?.username ?? cb.message?.chat?.username
+          );
+          if (refreshedUsername) {
+            try {
+              await supabase
+                .from("staff_telegram")
+                .update({
+                  telegram_username: refreshedUsername,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("staff_id", tgRow.staff_id);
+            } catch {
+              // Best-effort handle refresh; never block alert verification
+            }
+          }
+
           const { data: staffRow } = await supabase
             .from("staff")
             .select("id, role, school_id, full_name")
@@ -313,17 +336,37 @@ Deno.serve(async (req) => {
     const otpCode = generateOtp();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+    const telegramUsername = normalizeTelegramUsername(
+      message?.from?.username ?? message?.chat?.username
+    );
 
-    const { error: updateErr } = await supabase
+    let { error: updateErr } = await supabase
       .from("staff_telegram")
       .update({
         telegram_chat_id: chatId,
+        telegram_username: telegramUsername,
         otp_code: otpCode,
         otp_expires_at: expiresAt,
         otp_sent_at: now.toISOString(),
         updated_at: now.toISOString(),
       })
       .eq("staff_id", tgRow.staff_id);
+
+    if (
+      updateErr &&
+      (updateErr.code === "42703" || updateErr.code === "PGRST204")
+    ) {
+      ({ error: updateErr } = await supabase
+        .from("staff_telegram")
+        .update({
+          telegram_chat_id: chatId,
+          otp_code: otpCode,
+          otp_expires_at: expiresAt,
+          otp_sent_at: now.toISOString(),
+          updated_at: now.toISOString(),
+        })
+        .eq("staff_id", tgRow.staff_id));
+    }
 
     if (updateErr) {
       await sendTelegramMarkdown(

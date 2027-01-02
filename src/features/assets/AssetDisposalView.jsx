@@ -917,31 +917,35 @@ export default function AssetDisposalView({
                       style={CELL_UNLOCK}
                     >
                       {isHeadmaster ? (
-                        <div className="flex flex-col items-end gap-2">
+                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                           <Button
                             variant="secondary"
                             size="sm"
+                            className="h-8 whitespace-nowrap shrink-0"
                             disabled={returningAssetId === asset.asset_id}
                             onClick={() => openRequestAgainModal(asset)}
                           >
                             <PaperAirplaneIcon className="w-4 h-4 shrink-0" />
                             <span>Request Again</span>
                           </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
+                          <button
+                            type="button"
                             disabled={returningAssetId === asset.asset_id}
                             onClick={() =>
                               void handleReturnToOperational(asset)
                             }
+                            title="Return to Operational"
+                            aria-label="Return to Operational"
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-amber-200 bg-amber-50/60 text-amber-700 hover:bg-amber-100 hover:border-amber-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1"
                           >
-                            <ArrowUturnLeftIcon className="w-4 h-4 shrink-0" />
-                            <span>
-                              {returningAssetId === asset.asset_id
-                                ? "Returning..."
-                                : "Return to Operational"}
-                            </span>
-                          </Button>
+                            <ArrowUturnLeftIcon
+                              className={`w-4 h-4 shrink-0 ${
+                                returningAssetId === asset.asset_id
+                                  ? "animate-pulse"
+                                  : ""
+                              }`}
+                            />
+                          </button>
                         </div>
                       ) : (
                         <span className="text-xs text-slate-500 italic">

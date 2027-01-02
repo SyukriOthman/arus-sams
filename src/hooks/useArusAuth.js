@@ -18,6 +18,8 @@ export async function fetchMyTelegramOnboardingStatus() {
       otp_sent_at: row.otp_sent_at ?? null,
       alert_opt_in:
         typeof row.alert_opt_in === "boolean" ? row.alert_opt_in : true,
+      telegram_username: row.telegram_username ?? null,
+      telegram_chat_id_masked: row.telegram_chat_id_masked ?? null,
     };
   } catch {
     return null;

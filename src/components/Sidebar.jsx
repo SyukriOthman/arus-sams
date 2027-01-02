@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
 import Badge from "./ui/Badge";
-import Button from "./ui/Button";
 import {
   MapPinIcon,
   QrCodeIcon,
@@ -12,7 +11,6 @@ import {
   ArchiveBoxXMarkIcon,
   PencilSquareIcon,
   ShieldCheckIcon,
-  ArrowRightOnRectangleIcon,
   XMarkIcon,
   ExclamationTriangleIcon,
   ArrowsRightLeftIcon,
@@ -175,13 +173,25 @@ async function fetchActiveEmergencyStatus(schoolId) {
   }
 }
 
+function formatBadgeCount(count) {
+  return count > 99 ? "99+" : String(count);
+}
+
+function renderSidebarCountBadge(count) {
+  if (count <= 0) return null;
+  return (
+    <span className="bg-sky-500/15 text-sky-200 border border-sky-400/25 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0">
+      {formatBadgeCount(count)}
+    </span>
+  );
+}
+
 export default function Sidebar({
   session,
   userRole,
   schoolId,
   currentTab,
   navigate,
-  handleSignOut,
   sidebarOpen,
   setSidebarOpen,
   pendingAlertsCount = 0,
@@ -382,49 +392,22 @@ export default function Sidebar({
                         {isDraftEmergency ? "Draft" : "Live"}
                       </span>
                     )}
-                    {item.id === "flood-alerts" && pendingAlertsCount > 0 && (
-                      <span className="bg-red-600 text-white text-[11px] font-bold tabular-nums-ops px-2 py-0.5 rounded-full min-w-[22px] text-center shadow-xs">
-                        {pendingAlertsCount}
-                      </span>
-                    )}
+                    {item.id === "flood-alerts" &&
+                      renderSidebarCountBadge(pendingAlertsCount)}
                     {item.id === "asset-move-requests" &&
                       role === "headmaster" &&
-                      pendingMoveCount > 0 && (
-                        <span className="bg-amber-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
-                          {pendingMoveCount}
-                        </span>
-                      )}
+                      renderSidebarCountBadge(pendingMoveCount)}
                     {item.id === "asset-disposal" &&
                       role === "headmaster" &&
-                      actionableDisposalCount > 0 && (
-                        <span className="bg-emerald-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
-                          {actionableDisposalCount}
-                        </span>
-                      )}
+                      renderSidebarCountBadge(actionableDisposalCount)}
                     {item.id === "web-audit" &&
                       role === "asset_teacher" &&
-                      pendingAuditCount > 0 && (
-                        <span className="bg-amber-500 text-slate-950 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full min-w-[22px] text-center shrink-0 shadow-xs">
-                          {pendingAuditCount}
-                        </span>
-                      )}
+                      renderSidebarCountBadge(pendingAuditCount)}
                   </button>
                 </div>
               );
             })}
           </nav>
-        </div>
-
-        {/* Sign Out Footer */}
-        <div className="pt-6 border-t border-slate-800 shrink-0">
-          <Button
-            variant="danger"
-            className="w-full flex items-center justify-center gap-2"
-            onClick={handleSignOut}
-          >
-            <ArrowRightOnRectangleIcon className="w-5 h-5" />
-            Sign Out
-          </Button>
         </div>
       </aside>
     </>

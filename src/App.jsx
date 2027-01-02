@@ -71,7 +71,7 @@ async function queryActionableDisposalCount(schoolId) {
     .from("assets")
     .select("*", { count: "exact", head: true })
     .eq("school_id", schoolId)
-    .eq("status", "Disposal Approved");
+    .in("status", ["Disposal Approved", "Disposal Rejected", "Rejected"]);
   if (error) return 0;
   return count ?? 0;
 }
@@ -408,7 +408,6 @@ function App() {
         schoolId={userSchoolId}
         currentTab={currentTab}
         navigate={navigate}
-        handleSignOut={handleSignOut}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
         pendingAlertsCount={activePendingAlerts.length}
@@ -469,6 +468,7 @@ function App() {
             <UserProfile
               session={session}
               onSessionUpdate={handleSessionUpdate}
+              onSignOut={handleSignOut}
             />
           )}
           {currentTab === "super-dashboard" && <SuperAdminDashboard />}
