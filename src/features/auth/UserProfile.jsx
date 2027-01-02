@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../supabaseClient";
+import { fetchMyTelegramOnboardingStatus } from "../../hooks/useArusAuth";
 import Button from "../../components/ui/Button";
 import {
   CameraIcon,
   PencilSquareIcon,
   ArrowDownTrayIcon,
+  ArrowRightOnRectangleIcon,
   LockClosedIcon,
   CheckIcon,
   ExclamationTriangleIcon,
@@ -47,9 +49,10 @@ const getPasswordStrength = (pwd) => {
   };
 };
 
-const UserProfile = ({ session, onSessionUpdate }) => {
+const UserProfile = ({ session, onSessionUpdate, onSignOut }) => {
   const [profile, setProfile] = useState(null);
   const [schoolInfo, setSchoolInfo] = useState({ name: "", code: "" });
+  const [telegramStatus, setTelegramStatus] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Avatar edit
@@ -83,15 +86,21 @@ const UserProfile = ({ session, onSessionUpdate }) => {
     let cancelled = false;
 
     const loadProfile = async () => {
-      const { data: staffData, error: staffError } = await supabase
-        .from("staff")
-        .select(
-          "id, full_name, role, email, phone_no, ic_number, school_id, profile_pic",
-        )
-        .eq("id", sessionId)
-        .single();
+      const [{ data: staffData, error: staffError }, tgStatus] =
+        await Promise.all([
+          supabase
+            .from("staff")
+            .select(
+              "id, full_name, role, email, phone_no, ic_number, school_id, profile_pic",
+            )
+            .eq("id", sessionId)
+            .single(),
+          fetchMyTelegramOnboardingStatus(),
+        ]);
 
       if (cancelled) return;
+
+      setTelegramStatus(tgStatus);
 
       if (staffError) {
         console.error("Error fetching profile:", staffError.message);
@@ -314,7 +323,7 @@ const UserProfile = ({ session, onSessionUpdate }) => {
           <h2 className="text-2xl font-bold text-slate-800">
             My Personal Profile
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {!isEditingDetails && (
               <button
                 type="button"
@@ -324,11 +333,38 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                   setIsEditing(false);
                   setIsEditingDetails(true);
                 }}
-                className="inline-flex items-center gap-1.5 bg-teal-50 text-teal-700 hover:bg-teal-100 px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-teal-200"
+                className="inline-flex items-center gap-1.5 bg-teal-50 text-teal-700 hover:bg-teal-100 px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-teal-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <PencilSquareIcon className="w-4 h-4 shrink-0" />
                 <span>Edit Details</span>
               </button>
+            )}
+            {typeof onSignOut === "function" && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1.5 bg-white text-rose-600 hover:bg-rose-50 hover:border-rose-300 px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-rose-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              >
+                <ArrowRightOnRectangleIcon className="w-4 h-4 shrink-0" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Avatar + Name */}
+        <div className="flex items-center space-x-6 mb-8">
+          <div className="relative shrink-0">
+            {profile.profile_pic ? (
+              <img
+                src={profile.profile_pic}
+                alt="Profile"
+                className="w-24 h-24 rounded-full object-cover border-4 border-slate-100 shadow-sm"
+              />
+            ) : (
+              <div className="w-24 h-24 rounded-full bg-teal-100 flex items-center justify-center text-teal-600 font-bold text-4xl border-4 border-slate-100 shadow-sm">
+                {profile.full_name.charAt(0).toUpperCase()}
+              </div>
             )}
             {!isEditing && (
               <button
@@ -337,28 +373,14 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                   setIsEditingDetails(false);
                   setIsEditing(true);
                 }}
-                className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700 px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-slate-200"
+                title="Change profile picture"
+                aria-label="Change profile picture"
+                className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-white text-slate-600 hover:bg-teal-50 hover:text-teal-700 border border-slate-200 ring-2 ring-white shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <CameraIcon className="w-4 h-4 shrink-0" />
-                <span>Change Picture</span>
               </button>
             )}
           </div>
-        </div>
-
-        {/* Avatar + Name */}
-        <div className="flex items-center space-x-6 mb-8">
-          {profile.profile_pic ? (
-            <img
-              src={profile.profile_pic}
-              alt="Profile"
-              className="w-24 h-24 rounded-full object-cover border-4 border-slate-100 shadow-sm"
-            />
-          ) : (
-            <div className="w-24 h-24 rounded-full bg-teal-100 flex items-center justify-center text-teal-600 font-bold text-4xl border-4 border-slate-100 shadow-sm">
-              {profile.full_name.charAt(0).toUpperCase()}
-            </div>
-          )}
           <div className="flex-1">
             <h3 className="text-3xl font-bold text-slate-800">
               {profile.full_name}
@@ -548,6 +570,52 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                   ? `${schoolInfo.name || "Loading..."} (${schoolInfo.code || "..."})`
                   : "Ministry Level (Superadmin)"}
               </p>
+            </div>
+            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 sm:col-span-2">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                  Telegram Alerts
+                </p>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                      telegramStatus?.telegram_linked
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-slate-100 text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    {telegramStatus?.telegram_linked ? "Linked" : "Not Linked"}
+                  </span>
+                  <LockClosedIcon className="w-3.5 h-3.5 text-slate-500" />
+                </div>
+              </div>
+              {telegramStatus?.telegram_linked ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <span
+                    className={
+                      telegramStatus.telegram_username
+                        ? "text-slate-800 font-semibold"
+                        : "text-slate-700 font-medium"
+                    }
+                  >
+                    {telegramStatus.telegram_username
+                      ? `@${String(telegramStatus.telegram_username).replace(/^@+/, "")}`
+                      : "Linked via Telegram"}
+                  </span>
+                  {telegramStatus.telegram_chat_id_masked && (
+                    <span className="text-slate-600 text-xs font-mono tabular-nums-ops">
+                      Chat ID: {telegramStatus.telegram_chat_id_masked}
+                    </span>
+                  )}
+                  <span className="text-xs font-medium text-slate-600">
+                    Alerts: {telegramStatus.alert_opt_in ? "On" : "Off"}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">
+                  Not linked to a Telegram account.
+                </p>
+              )}
             </div>
           </div>
         )}
