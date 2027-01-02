@@ -25,6 +25,7 @@ import {
   buildActiveRecommendationMap,
   formatDisposalRecommendationDismissedLog,
 } from "../../utils/disposalRecommendations";
+import { notifyDisposalEvent } from "../../utils/disposalNotifications";
 
 const DISPOSAL_BUCKET = "disposal-evidence";
 
@@ -508,6 +509,13 @@ export default function AssetDisposalView({
         logDetails: formatDisposalRecommendationDismissedLog(dismissReason),
       });
 
+      void notifyDisposalEvent({
+        event: "disposal_suggestion_decided",
+        assetId: dismissModalAsset.asset_id,
+        decision: "Dismissed",
+        note: dismissReason.trim(),
+      });
+
       const name = dismissModalAsset.asset_name || dismissModalAsset.asset_id;
       setDismissModalAsset(null);
       setDismissReason("");
@@ -608,6 +616,14 @@ export default function AssetDisposalView({
       if (error) throw error;
 
       const name = targetAsset.asset_name || targetAsset.asset_id;
+      if (!isResubmit) {
+        void notifyDisposalEvent({
+          event: "disposal_suggestion_decided",
+          assetId: targetAsset.asset_id,
+          decision: "Submitted to Ministry",
+          note: trimmedRemarks,
+        });
+      }
       resetRequestModalState();
       showToast(
         isResubmit

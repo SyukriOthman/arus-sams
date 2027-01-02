@@ -5,6 +5,7 @@ import {
   getDefaultTemplate,
   loadNotificationTemplate,
   renderNotificationTemplate,
+  renderWorkflowTemplate,
 } from './notificationTemplate.ts'
 
 test('renderNotificationTemplate replaces all 8 tokens and includes NOTE_BLOCK only when note is set', () => {
@@ -136,5 +137,69 @@ test('loadNotificationTemplate falls back safely on empty rows, blank body, quer
     assert.equal(result.type, 'flood_warning')
     assert.equal(result.from_fallback, true)
     assert.equal(result.message_body, getDefaultTemplate('flood_warning'))
+  }
+})
+
+test('renderWorkflowTemplate replaces all 8 tokens, escapes Markdown, and avoids double interpolation', () => {
+  const body = [
+    '[{{DECISION}}] {{SCHOOL_NAME}}',
+    '{{ASSET_NAME}} ({{ASSET_TAG}}) @ {{LOCATION}}',
+    'By {{ACTOR_NAME}} at {{CREATED_AT}}',
+    '{{NOTE_BLOCK}}',
+  ].join('\n')
+
+  const rendered = renderWorkflowTemplate(body, {
+    schoolName: 'SK_Rantau *Panjang*',
+    assetName: 'Laptop [Lab_1]',
+    assetTag: 'YBA1346-00012',
+    location: 'Block A > Room_2',
+    actorName: 'Ali `Admin`',
+    decision: 'approved',
+    note: 'Check {{ASSET_NAME}} *now*',
+    createdAt: '02 Jan 2027, 09:30 PM MYT',
+  })
+
+  assert.match(rendered, /\[APPROVED\] SK\\_Rantau \\\*Panjang\\\*/)
+  assert.match(rendered, /Laptop \\\[Lab\\_1\] \(YBA1346-00012\) @ Block A > Room\\_2/)
+  assert.match(rendered, /By Ali \\`Admin\\` at 02 Jan 2027, 09:30 PM MYT/)
+  assert.match(rendered, /\*Note:\* Check \{\{ASSET\\_NAME\}\} \\\*now\\\*/)
+
+  const withoutNote = renderWorkflowTemplate(body, {
+    schoolName: 'SK Rantau Panjang',
+    assetName: 'Chair',
+    assetTag: 'YBA1346-00001',
+    location: 'Room 1',
+    actorName: 'Siti',
+    decision: 'dismissed',
+    note: '   ',
+    createdAt: '02 Jan 2027, 09:30 PM MYT',
+  })
+
+  assert.doesNotMatch(withoutNote, /\*Note:\*/)
+})
+
+test('getDefaultTemplate and loadNotificationTemplate provide fallbacks for all 5 workflow keys', async () => {
+  const keys = [
+    'disposal_suggestion_received',
+    'disposal_suggestion_decided',
+    'disposal_request_decided',
+    'asset_audit_requested',
+    'asset_move_decided',
+  ]
+
+  const emptyClient = {
+    from: () => ({
+      select: () => ({
+        in: async () => ({ data: [], error: null }),
+      }),
+    }),
+  }
+
+  for (const key of keys) {
+    const loaded = await loadNotificationTemplate(emptyClient, [key])
+    assert.equal(loaded.from_fallback, true)
+    assert.equal(loaded.type, key)
+    assert.equal(loaded.message_body, getDefaultTemplate(key))
+    assert.match(loaded.message_body, /\{\{ASSET_NAME\}\}/)
   }
 })

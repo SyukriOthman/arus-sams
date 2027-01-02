@@ -41,6 +41,7 @@ import {
   buildDisposalRecommendationMap,
   buildActiveRecommendationMap,
 } from "../../utils/disposalRecommendations";
+import { notifyDisposalEvent } from "../../utils/disposalNotifications";
 
 const DISPOSAL_BUCKET = "disposal-evidence";
 
@@ -821,6 +822,15 @@ export default function AssetMasterList({
         showToast(
           `Disposal request and photo submitted to Ministry for ${asset.asset_name}.`,
         );
+
+        if (activeRecMap[asset.asset_id]) {
+          void notifyDisposalEvent({
+            event: "disposal_suggestion_decided",
+            assetId: asset.asset_id,
+            decision: "Submitted to Ministry",
+            note: trimmedRemarks,
+          });
+        }
       } else {
         if (asset.status !== "Disposal Approved") {
           throw new Error(
@@ -986,6 +996,12 @@ export default function AssetMasterList({
         assetId: recommendModalAsset.asset_id,
         staffId: user?.id || null,
         logDetails: formatDisposalRecommendationLog(trimmedNote),
+      });
+
+      void notifyDisposalEvent({
+        event: "disposal_suggestion_received",
+        assetId: recommendModalAsset.asset_id,
+        note: trimmedNote,
       });
 
       showToast(

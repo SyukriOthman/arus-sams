@@ -20,6 +20,7 @@ import AddStaffModal from "./AddStaffModal";
 import EditStaffModal from "./EditStaffModal";
 import MinistryOverview from "./MinistryOverview";
 import AssetAnalytics from "../assets/AssetAnalytics";
+import { notifyDisposalEvent } from "../../utils/disposalNotifications";
 
 async function loadMinistryData() {
   const [schoolsRes, staffRes, assetsRes] = await Promise.all([
@@ -232,6 +233,13 @@ export default function SuperAdminDashboard() {
 
         if (error) throw error;
 
+        void notifyDisposalEvent({
+          event: "disposal_request_decided",
+          assetId: asset.asset_id,
+          decision: "Approved",
+          note: trimmedRemarks || "Approved by Ministry",
+        });
+
         showToast(
           `Approved disposal for ${asset.asset_name}. Headmaster can now finalize disposal.`
         );
@@ -247,6 +255,13 @@ export default function SuperAdminDashboard() {
           .eq("asset_id", asset.asset_id);
 
         if (error) throw error;
+
+        void notifyDisposalEvent({
+          event: "disposal_request_decided",
+          assetId: asset.asset_id,
+          decision: "Rejected",
+          note: trimmedRemarks,
+        });
 
         showToast(`Rejected disposal request for ${asset.asset_name}.`);
       }

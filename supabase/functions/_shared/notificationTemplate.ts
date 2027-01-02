@@ -19,6 +19,17 @@ export type TemplateVariables = {
   createdAt?: string | null;
 };
 
+export type WorkflowTemplateVariables = {
+  schoolName?: string | null;
+  assetName?: string | null;
+  assetTag?: string | null;
+  location?: string | null;
+  actorName?: string | null;
+  decision?: string | null;
+  note?: string | null;
+  createdAt?: string | null;
+};
+
 /** Escapes Telegram Markdown v1 special characters in dynamic user/data values. */
 export function escapeTelegramMarkdown(value: unknown): string {
   return String(value ?? "").replace(/([_*`[])/g, "\\$1");
@@ -83,6 +94,73 @@ export function getDefaultTemplate(type: string): string {
       "*Water Level:* {{WATER_LEVEL}} m (Threshold: {{THRESHOLD}} m)",
       "",
       "{{MESSAGE}}",
+      "{{NOTE_BLOCK}}",
+    ].join("\n");
+  }
+
+  if (key === "disposal_suggestion_received") {
+    return [
+      "📝 *DISPOSAL RECOMMENDATION RECEIVED*",
+      "",
+      "*School:* {{SCHOOL_NAME}}",
+      "*Asset:* {{ASSET_NAME}} (`{{ASSET_TAG}}`)",
+      "*Location:* {{LOCATION}}",
+      "*Recommended by:* {{ACTOR_NAME}}",
+      "*Date:* {{CREATED_AT}}",
+      "{{NOTE_BLOCK}}",
+      "",
+      "Open *Arus-SAMS → Asset Disposal* to review and submit or dismiss this recommendation.",
+    ].join("\n");
+  }
+
+  if (key === "disposal_suggestion_decided") {
+    return [
+      "📋 *DISPOSAL RECOMMENDATION UPDATE — {{DECISION}}*",
+      "",
+      "*School:* {{SCHOOL_NAME}}",
+      "*Asset:* {{ASSET_NAME}} (`{{ASSET_TAG}}`)",
+      "*Location:* {{LOCATION}}",
+      "*Reviewed by:* {{ACTOR_NAME}}",
+      "*Date:* {{CREATED_AT}}",
+      "{{NOTE_BLOCK}}",
+    ].join("\n");
+  }
+
+  if (key === "disposal_request_decided") {
+    return [
+      "🏛️ *MINISTRY DISPOSAL DECISION — {{DECISION}}*",
+      "",
+      "*School:* {{SCHOOL_NAME}}",
+      "*Asset:* {{ASSET_NAME}} (`{{ASSET_TAG}}`)",
+      "*Location:* {{LOCATION}}",
+      "*Decided by:* {{ACTOR_NAME}}",
+      "*Date:* {{CREATED_AT}}",
+      "{{NOTE_BLOCK}}",
+    ].join("\n");
+  }
+
+  if (key === "asset_audit_requested") {
+    return [
+      "🔎 *ASSET AUDIT REQUESTED*",
+      "",
+      "*School:* {{SCHOOL_NAME}}",
+      "*Asset:* {{ASSET_NAME}} (`{{ASSET_TAG}}`)",
+      "*Location:* {{LOCATION}}",
+      "*Requested by:* {{ACTOR_NAME}}",
+      "*Date:* {{CREATED_AT}}",
+      "{{NOTE_BLOCK}}",
+    ].join("\n");
+  }
+
+  if (key === "asset_move_decided") {
+    return [
+      "🚚 *ASSET MOVE REQUEST — {{DECISION}}*",
+      "",
+      "*School:* {{SCHOOL_NAME}}",
+      "*Asset:* {{ASSET_NAME}} (`{{ASSET_TAG}}`)",
+      "*Location:* {{LOCATION}}",
+      "*Decided by:* {{ACTOR_NAME}}",
+      "*Date:* {{CREATED_AT}}",
       "{{NOTE_BLOCK}}",
     ].join("\n");
   }
@@ -197,6 +275,42 @@ export function renderNotificationTemplate(
   return templateBody
     .replace(
       /\{\{(TIER|SCHOOL_NAME|STATION_NAME|WATER_LEVEL|THRESHOLD|MESSAGE|NOTE_BLOCK|CREATED_AT)\}\}/g,
+      (_match, tokenName: string) => tokenMap[tokenName] ?? ""
+    )
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd();
+}
+
+/**
+ * Single-pass renderer for operational workflow notifications (disposal, audit, move).
+ * Escapes every interpolated value with Telegram Markdown v1 rules before substitution.
+ */
+export function renderWorkflowTemplate(
+  templateBody: string,
+  vars: WorkflowTemplateVariables
+): string {
+  const trimmedNote = typeof vars.note === "string" ? vars.note.trim() : "";
+
+  const tokenMap: Record<string, string> = {
+    SCHOOL_NAME: escapeTelegramMarkdown(vars.schoolName ?? "School"),
+    ASSET_NAME: escapeTelegramMarkdown(vars.assetName ?? "Asset"),
+    ASSET_TAG: escapeTelegramMarkdown(vars.assetTag ?? "-"),
+    LOCATION: escapeTelegramMarkdown(vars.location ?? "Unassigned"),
+    ACTOR_NAME: escapeTelegramMarkdown(vars.actorName ?? "Staff"),
+    DECISION: escapeTelegramMarkdown(
+      String(vars.decision ?? "UPDATED").toUpperCase()
+    ),
+    NOTE_BLOCK: trimmedNote
+      ? `\n*Note:* ${escapeTelegramMarkdown(trimmedNote)}`
+      : "",
+    CREATED_AT: escapeTelegramMarkdown(
+      vars.createdAt ?? formatMalaysiaTimestamp(null)
+    ),
+  };
+
+  return templateBody
+    .replace(
+      /\{\{(SCHOOL_NAME|ASSET_NAME|ASSET_TAG|LOCATION|ACTOR_NAME|DECISION|NOTE_BLOCK|CREATED_AT)\}\}/g,
       (_match, tokenName: string) => tokenMap[tokenName] ?? ""
     )
     .replace(/\n{3,}/g, "\n\n")

@@ -27,6 +27,7 @@ import {
   isDisposalLockedStatus,
   formatDisposalRecommendationLog,
 } from "../utils/disposalRecommendations";
+import { notifyDisposalEvent } from "../utils/disposalNotifications";
 
 const CONDITIONS = [
   { value: "Good", label: "Good - Baik", badge: "active" },
@@ -1199,6 +1200,18 @@ export default function WebAudit({
       await fetchRecentAudits(user?.id);
       await refreshPendingAudits();
       if (onAuditsChanged) onAuditsChanged();
+
+      if (physicalCondition === "Recommended for Disposal") {
+        const recNote = [remarks.trim(), followUp.trim()]
+          .filter(Boolean)
+          .join(" · ");
+        void notifyDisposalEvent({
+          event: "disposal_suggestion_received",
+          assetId: asset.asset_id,
+          note: recNote || `Flagged during audit (Usage=${usageStatus})`,
+        });
+      }
+
       setSubmitted({
         assetName: asset.asset_name,
         qrId: asset.qr_code_id,
