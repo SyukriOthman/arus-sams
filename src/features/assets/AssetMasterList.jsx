@@ -11,6 +11,7 @@ import {
   ChevronDownIcon,
   ArrowsUpDownIcon,
   CheckCircleIcon,
+  ClipboardDocumentListIcon,
   MagnifyingGlassIcon,
   TrashIcon,
   ArrowUturnLeftIcon,
@@ -19,6 +20,7 @@ import {
   PaperAirplaneIcon,
   ArchiveBoxXMarkIcon,
   InformationCircleIcon,
+  WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 
 import { supabase } from "../../supabaseClient";
@@ -31,8 +33,14 @@ import {
   generateQrId,
   generateAndSaveQR,
   incrementQrCounter,
+  insertLogHistory,
 } from "../../hooks/useAssets";
 import { exportAssetMasterListPdf } from "../../utils/exportAssetMasterListPdf";
+import {
+  formatDisposalRecommendationLog,
+  buildDisposalRecommendationMap,
+  buildActiveRecommendationMap,
+} from "../../utils/disposalRecommendations";
 
 const DISPOSAL_BUCKET = "disposal-evidence";
 
@@ -327,15 +335,36 @@ async function loadMasterListData(schoolId) {
   const schoolName = schoolRes.data?.school_name || "";
 
   const usageMap = {};
+  let recommendationMap = {};
+  let activeRecommendationMap = {};
   const assetIds = assets.map((a) => a.asset_id);
   if (assetIds.length > 0) {
-    const { data: inspections } = await supabase
-      .from("asset_inspection")
-      .select("asset_id, usage_status, verified_at")
-      .in("asset_id", assetIds)
-      .order("verified_at", { ascending: false });
+    const [inspectionsRes, logsRes] = await Promise.all([
+      supabase
+        .from("asset_inspection")
+        .select(
+          "asset_id, usage_status, verified_at, asset_condition, remarks, follow_up_action, inspector_name, image_url",
+        )
+        .in("asset_id", assetIds)
+        .order("verified_at", { ascending: false }),
+      supabase
+        .from("log_history")
+        .select("asset_id, log_details, log_timestamp")
+        .in("asset_id", assetIds)
+        .or(
+          "log_details.ilike.Disposal Recommendation%,log_details.ilike.Marked Repaired%",
+        )
+        .order("log_timestamp", { ascending: false })
+        .then(
+          (res) => res,
+          () => ({ data: [], error: null }),
+        ),
+    ]);
 
-    (inspections || []).forEach((row) => {
+    const inspections = inspectionsRes.data || [];
+    const logRows = !logsRes.error && logsRes.data ? logsRes.data : [];
+
+    inspections.forEach((row) => {
       if (!usageMap[row.asset_id]) {
         usageMap[row.asset_id] = {
           usage_status: row.usage_status,
@@ -343,6 +372,13 @@ async function loadMasterListData(schoolId) {
         };
       }
     });
+
+    recommendationMap = buildDisposalRecommendationMap(inspections, logRows);
+    activeRecommendationMap = buildActiveRecommendationMap(
+      assets,
+      inspections,
+      logRows,
+    );
   }
 
   const locMap = {};
@@ -368,17 +404,27 @@ async function loadMasterListData(schoolId) {
   return {
     assets,
     usageMap,
+    recommendationMap,
+    activeRecommendationMap,
     paths,
     locationNames,
     schoolName,
   };
 }
 
-export default function AssetMasterList({ schoolId, userRole, navigate }) {
+export default function AssetMasterList({
+  schoolId,
+  userRole,
+  navigate,
+  onDisposalsChanged,
+}) {
   const [assets, setAssets] = useState([]);
   const [locationPaths, setLocationPaths] = useState({});
   const [locationNames, setLocationNames] = useState({});
   const [lastUsageMap, setLastUsageMap] = useState({});
+  const [disposalRecMap, setDisposalRecMap] = useState({});
+  const [activeRecMap, setActiveRecMap] = useState({});
+  const [recommendedOnly, setRecommendedOnly] = useState(false);
   const [schoolName, setSchoolName] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -399,6 +445,13 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const [disposalError, setDisposalError] = useState("");
   const [disposingAssetId, setDisposingAssetId] = useState(null);
   const [infoModalAsset, setInfoModalAsset] = useState(null);
+
+  // Lightweight In Repair workflow state
+  const [repairActionAssetId, setRepairActionAssetId] = useState(null);
+  const [recommendModalAsset, setRecommendModalAsset] = useState(null);
+  const [recommendNote, setRecommendNote] = useState("");
+  const [recommendError, setRecommendError] = useState("");
+  const [savingRecommend, setSavingRecommend] = useState(false);
 
   const [sortField, setSortField] = useState(null);
   const [sortDir, setSortDir] = useState("asc");
@@ -425,7 +478,15 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   }, [evidencePreviewUrl]);
 
   const TABS = useMemo(() => {
-    return ["All", "Operational", "Evacuated", "In Repair", "Disposed", "Lost"];
+    return [
+      "All",
+      "Operational",
+      "Evacuated",
+      "In Repair",
+      "Broken",
+      "Disposed",
+      "Lost",
+    ];
   }, []);
 
   const currentTab =
@@ -445,6 +506,11 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     }
   };
 
+  const recommendedCount = useMemo(
+    () => Object.keys(activeRecMap).length,
+    [activeRecMap],
+  );
+
   const filteredAssets = useMemo(() => {
     return assets.filter((asset) => {
       const matchesSearch =
@@ -458,22 +524,22 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
 
       if (!matchesSearch) return false;
 
+      if (recommendedOnly) return Boolean(activeRecMap[asset.asset_id]);
+
       if (currentTab === "All") return true;
       if (currentTab === "Operational" && asset.status === "Active")
         return true;
       if (currentTab === "Evacuated" && Boolean(asset.home_location_id))
         return true;
-      if (
-        currentTab === "In Repair" &&
-        (asset.status === "Under Maintenance" || asset.status === "Broken")
-      )
+      if (currentTab === "In Repair" && asset.status === "Under Maintenance")
         return true;
+      if (currentTab === "Broken" && asset.status === "Broken") return true;
       if (currentTab === "Disposed" && asset.status === "Disposed") return true;
       if (currentTab === "Lost" && asset.status === "Lost") return true;
 
       return false;
     });
-  }, [assets, searchTerm, currentTab]);
+  }, [assets, searchTerm, currentTab, recommendedOnly, activeRecMap]);
 
   const sortedAssets = useMemo(() => {
     if (!sortField) return filteredAssets;
@@ -493,6 +559,8 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
       const res = await loadMasterListData(schoolId);
       setAssets(res.assets);
       setLastUsageMap(res.usageMap);
+      setDisposalRecMap(res.recommendationMap);
+      setActiveRecMap(res.activeRecommendationMap);
       setLocationPaths(res.paths);
       setLocationNames(res.locationNames);
       setSchoolName(res.schoolName);
@@ -510,6 +578,8 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
         if (ignore) return;
         setAssets(res.assets);
         setLastUsageMap(res.usageMap);
+        setDisposalRecMap(res.recommendationMap);
+        setActiveRecMap(res.activeRecommendationMap);
         setLocationPaths(res.paths);
         setLocationNames(res.locationNames);
         setSchoolName(res.schoolName);
@@ -533,6 +603,8 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
             if (ignore) return;
             setAssets(res.assets);
             setLastUsageMap(res.usageMap);
+            setDisposalRecMap(res.recommendationMap);
+            setActiveRecMap(res.activeRecommendationMap);
             setLocationPaths(res.paths);
             setLocationNames(res.locationNames);
           });
@@ -773,6 +845,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
 
       resetDisposalModalState();
       await fetchData();
+      if (onDisposalsChanged) onDisposalsChanged();
     } catch (err) {
       setDisposalError(err.message || "Failed to process disposal action.");
     } finally {
@@ -806,6 +879,131 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     }
   };
 
+  const handleMarkRepaired = async (asset) => {
+    const confirmed = window.confirm(
+      `Confirm that ${asset.asset_name} has been repaired and return it to Operational?`,
+    );
+    if (!confirmed) return;
+
+    setRepairActionAssetId(asset.asset_id);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      const { error } = await supabase
+        .from("assets")
+        .update({ status: "Active" })
+        .eq("asset_id", asset.asset_id)
+        .in("status", ["Under Maintenance", "Broken"]);
+
+      if (error) throw error;
+
+      await insertLogHistory(supabase, {
+        assetId: asset.asset_id,
+        staffId: user?.id || null,
+        logDetails: `Marked Repaired: Returned ${asset.asset_name} from ${asset.status} to Active`,
+      }).catch(() => {});
+
+      showToast(`${asset.asset_name} marked as Operational.`);
+      await fetchData();
+      if (onDisposalsChanged) onDisposalsChanged();
+    } catch (err) {
+      alert("Failed to mark asset as repaired: " + err.message);
+    } finally {
+      setRepairActionAssetId(null);
+    }
+  };
+
+  const handleSendToMaintenance = async (asset) => {
+    const confirmed = window.confirm(
+      `Send ${asset.asset_name} to maintenance (In Repair)?`,
+    );
+    if (!confirmed) return;
+
+    setRepairActionAssetId(asset.asset_id);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      const { error } = await supabase
+        .from("assets")
+        .update({ status: "Under Maintenance" })
+        .eq("asset_id", asset.asset_id)
+        .eq("status", "Broken");
+
+      if (error) throw error;
+
+      await insertLogHistory(supabase, {
+        assetId: asset.asset_id,
+        staffId: user?.id || null,
+        logDetails: `Sent to Maintenance: Moved ${asset.asset_name} from Broken to Under Maintenance`,
+      }).catch(() => {});
+
+      showToast(`${asset.asset_name} sent to maintenance (In Repair).`);
+      await fetchData();
+      if (onDisposalsChanged) onDisposalsChanged();
+    } catch (err) {
+      alert("Failed to send asset to maintenance: " + err.message);
+    } finally {
+      setRepairActionAssetId(null);
+    }
+  };
+
+  const openRecommendModal = (asset) => {
+    setRecommendModalAsset(asset);
+    setRecommendNote("");
+    setRecommendError("");
+  };
+
+  const closeRecommendModal = () => {
+    if (savingRecommend) return;
+    setRecommendModalAsset(null);
+    setRecommendNote("");
+    setRecommendError("");
+  };
+
+  const handleSubmitRecommendation = async (e) => {
+    e.preventDefault();
+    if (!recommendModalAsset) return;
+
+    const trimmedNote = recommendNote.trim();
+    if (!trimmedNote) {
+      setRecommendError("Please enter a short disposal recommendation note.");
+      return;
+    }
+
+    setSavingRecommend(true);
+    setRecommendError("");
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      await insertLogHistory(supabase, {
+        assetId: recommendModalAsset.asset_id,
+        staffId: user?.id || null,
+        logDetails: formatDisposalRecommendationLog(trimmedNote),
+      });
+
+      showToast(
+        `Disposal recommendation saved for ${recommendModalAsset.asset_name}.`,
+      );
+      setRecommendModalAsset(null);
+      setRecommendNote("");
+      await fetchData();
+      if (onDisposalsChanged) onDisposalsChanged();
+    } catch (err) {
+      setRecommendError(
+        err.message || "Failed to save disposal recommendation note.",
+      );
+    } finally {
+      setSavingRecommend(false);
+    }
+  };
+
   const closeQrModal = useCallback(() => setQrModalAsset(null), []);
 
   const handleDownloadPdf = useCallback(() => {
@@ -813,7 +1011,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
     exportAssetMasterListPdf({
       schoolName: schoolName || "SK Rantau Panjang",
       assets: sortedAssets,
-      activeTab: currentTab,
+      activeTab: recommendedOnly ? "Rec. Disposal" : currentTab,
       searchTerm,
       locationPaths,
       locationNames,
@@ -822,6 +1020,7 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   }, [
     sortedAssets,
     schoolName,
+    recommendedOnly,
     currentTab,
     searchTerm,
     locationPaths,
@@ -915,9 +1114,12 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
           {TABS.map((tab) => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                setRecommendedOnly(false);
+                setActiveTab(tab);
+              }}
               className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
-                currentTab === tab
+                !recommendedOnly && currentTab === tab
                   ? "bg-teal-600 text-white shadow-sm"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200"
               }`}
@@ -925,18 +1127,49 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
               <span>{tab}</span>
             </button>
           ))}
+          {canEdit && recommendedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setRecommendedOnly((prev) => {
+                  const next = !prev;
+                  if (next) setActiveTab("All");
+                  return next;
+                });
+              }}
+              aria-pressed={recommendedOnly}
+              className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                recommendedOnly
+                  ? "bg-teal-600 text-white shadow-sm"
+                  : "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+              }`}
+            >
+              <span>Rec. Disposal ({recommendedCount})</span>
+            </button>
+          )}
         </div>
-        <div className="relative w-full lg:w-72 flex-shrink-0">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <MagnifyingGlassIcon className="h-5 w-5 text-slate-400" />
+        <div className="flex items-center gap-3 w-full lg:w-auto flex-shrink-0">
+          {isHeadmaster && recommendedOnly && (
+            <button
+              type="button"
+              onClick={() => navigate?.("asset-disposal")}
+              className="text-xs font-semibold text-teal-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Open Disposal Inbox
+            </button>
+          )}
+          <div className="relative w-full lg:w-72 flex-shrink-0">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <MagnifyingGlassIcon className="h-5 w-5 text-slate-400" />
+            </div>
+            <input
+              type="text"
+              placeholder="Search by name or QR..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
+            />
           </div>
-          <input
-            type="text"
-            placeholder="Search by name or QR..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
-          />
         </div>
       </Card>
 
@@ -1084,6 +1317,10 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                           <Badge variant="danger">DISPOSED</Badge>
                         ) : asset.status === "Lost" ? (
                           <Badge variant="danger">LOST</Badge>
+                        ) : asset.status === "Under Maintenance" ? (
+                          <Badge variant="warning">UNDER MAINTENANCE</Badge>
+                        ) : asset.status === "Broken" ? (
+                          <Badge variant="danger">BROKEN</Badge>
                         ) : asset.home_location_id ? (
                           <Badge variant="warning">MOVED</Badge>
                         ) : lastAudit?.usage_status === "In Use" ? (
@@ -1093,6 +1330,26 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                             {asset.status || "Unknown"}
                           </Badge>
                         )}
+                        {activeRecMap[asset.asset_id] &&
+                          (isHeadmaster ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openDisposalModal(asset, "request")
+                              }
+                              className="block text-[11px] font-medium text-amber-800 hover:text-amber-950 hover:underline mt-1 truncate max-w-[180px] cursor-pointer text-left"
+                              title={`${activeRecMap[asset.asset_id].note} — Click to open Request Disposal`}
+                            >
+                              Rec. disposal
+                            </button>
+                          ) : (
+                            <p
+                              className="text-[11px] font-medium text-amber-800 mt-1 truncate max-w-[180px]"
+                              title={activeRecMap[asset.asset_id].note}
+                            >
+                              Rec. disposal
+                            </p>
+                          ))}
                       </td>
 
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
@@ -1140,6 +1397,53 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                             </Button>
                           ) : (
                             <div className="flex items-center justify-end gap-1.5">
+                              {asset.status === "Broken" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendToMaintenance(asset)}
+                                  disabled={
+                                    repairActionAssetId === asset.asset_id
+                                  }
+                                  className="p-2 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors disabled:opacity-50"
+                                  title="Send to Maintenance"
+                                  aria-label="Send to Maintenance"
+                                >
+                                  <WrenchScrewdriverIcon className="w-5 h-5" />
+                                </button>
+                              )}
+
+                              {asset.status === "Under Maintenance" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkRepaired(asset)}
+                                  disabled={
+                                    repairActionAssetId === asset.asset_id
+                                  }
+                                  className="p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-50"
+                                  title="Mark Repaired (Return to Operational)"
+                                  aria-label="Mark Repaired"
+                                >
+                                  <CheckCircleIcon className="w-5 h-5" />
+                                </button>
+                              )}
+
+                              {!isHeadmaster &&
+                                (asset.status === "Broken" ||
+                                  asset.status === "Under Maintenance") && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openRecommendModal(asset)}
+                                    disabled={
+                                      repairActionAssetId === asset.asset_id
+                                    }
+                                    className="p-2 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors disabled:opacity-50"
+                                    title="Recommend Disposal (Add Note for Headmaster)"
+                                    aria-label="Recommend Disposal"
+                                  >
+                                    <ClipboardDocumentListIcon className="w-5 h-5" />
+                                  </button>
+                                )}
+
                               {asset.status !== "Disposal Requested" &&
                                 asset.home_location_id && (
                                   <button
@@ -1271,6 +1575,33 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
 
                 {disposalModal.mode === "request" ? (
                   <>
+                    {disposalRecMap[disposalModal.asset.asset_id] && (
+                      <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-1">
+                        <p className="font-bold uppercase tracking-wider text-[11px] text-amber-800">
+                          Staff Disposal Recommendation (Read-Only)
+                        </p>
+                        <p className="leading-snug">
+                          {disposalRecMap[disposalModal.asset.asset_id].note}
+                        </p>
+                        <p className="text-[11px] text-amber-700">
+                          {disposalRecMap[disposalModal.asset.asset_id].source}
+                          {disposalRecMap[disposalModal.asset.asset_id].author
+                            ? ` · ${disposalRecMap[disposalModal.asset.asset_id].author}`
+                            : ""}
+                          {disposalRecMap[disposalModal.asset.asset_id]
+                            .recordedAt
+                            ? ` · ${new Date(
+                                disposalRecMap[disposalModal.asset.asset_id]
+                                  .recordedAt,
+                              ).toLocaleDateString("en-MY", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}`
+                            : ""}
+                        </p>
+                      </div>
+                    )}
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                         Justification Comment (Required)
@@ -1508,6 +1839,105 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
           onClose={() => setEditingAsset(null)}
           refreshData={fetchData}
         />
+      )}
+
+      {recommendModalAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={closeRecommendModal}
+          />
+          <div className="relative z-10 w-full max-w-md">
+            <Card className="w-full shadow-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-amber-100 bg-amber-50/80 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ClipboardDocumentListIcon className="w-5 h-5 text-amber-700" />
+                  <h3 className="text-lg font-bold text-slate-800">
+                    Recommend Disposal
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeRecommendModal}
+                  aria-label="Close recommendation modal"
+                  title="Close recommendation modal"
+                  className="p-1 hover:bg-slate-200/70 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                  <XMarkIcon className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+              <form
+                onSubmit={handleSubmitRecommendation}
+                className="p-6 space-y-4"
+              >
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm space-y-1">
+                  <div className="font-bold text-slate-900">
+                    {recommendModalAsset.asset_name}
+                  </div>
+                  <div className="font-mono text-xs text-slate-500">
+                    {recommendModalAsset.qr_code_id ||
+                      recommendModalAsset.asset_id}
+                  </div>
+                </div>
+
+                {disposalRecMap[recommendModalAsset.asset_id] && (
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+                    <span className="font-bold">Latest note:</span>{" "}
+                    {disposalRecMap[recommendModalAsset.asset_id].note}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    Note for Headmaster (Required)
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={recommendNote}
+                    onChange={(e) => setRecommendNote(e.target.value)}
+                    placeholder="e.g. Repair quote exceeds replacement cost; recommend disposal review"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm text-slate-800 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                    autoFocus
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    Saved as a read-only note in history. Asset status stays{" "}
+                    <span className="font-semibold">
+                      {recommendModalAsset.status}
+                    </span>{" "}
+                    until the Headmaster submits a formal disposal request.
+                  </p>
+                </div>
+
+                {recommendError && (
+                  <p className="text-xs font-semibold text-red-600">
+                    {recommendError}
+                  </p>
+                )}
+
+                <div className="flex gap-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="cancel"
+                    className="flex-1 py-2.5"
+                    disabled={savingRecommend}
+                    onClick={closeRecommendModal}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="flex-1 py-2.5"
+                    disabled={savingRecommend}
+                  >
+                    {savingRecommend ? "Saving..." : "Save Note"}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </div>
+        </div>
       )}
 
       {qrModalAsset && (

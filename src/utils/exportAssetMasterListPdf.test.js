@@ -112,6 +112,24 @@ test("formatAssetStatusCell preserves status precedence and appends Home note wh
   );
   assert.equal(
     formatAssetStatusCell(
+      { status: "Under Maintenance" },
+      { usage_status: "In Use" },
+      names,
+      paths,
+    ),
+    "UNDER MAINTENANCE",
+  );
+  assert.equal(
+    formatAssetStatusCell(
+      { status: "Broken" },
+      { usage_status: "In Use" },
+      names,
+      paths,
+    ),
+    "BROKEN",
+  );
+  assert.equal(
+    formatAssetStatusCell(
       { status: "Active", home_location_id: "home1" },
       { usage_status: "In Use" },
       names,

@@ -29,6 +29,10 @@ import EvacuationTracker from "./features/telemetry/EvacuationTracker";
 import FloodAlertsView from "./features/alerts/FloodAlertsView";
 import TelemetryStations from "./pages/TelemetryStations";
 import { getHighestSeverityAlert } from "./features/alerts/floodAlertHelpers";
+import {
+  buildActiveRecommendationMap,
+  NON_RECOMMENDABLE_STATUSES,
+} from "./utils/disposalRecommendations";
 
 // --- 4. LEGACY COMPONENTS & PAGES ---
 // Asset Management
@@ -65,15 +69,64 @@ async function queryPendingMoveCount(schoolId) {
   return count ?? 0;
 }
 
-async function queryActionableDisposalCount(schoolId) {
-  if (!schoolId) return 0;
-  const { count, error } = await supabase
+async function queryDisposalBadgeCounts(schoolId) {
+  if (!schoolId) return { actionableCount: 0, recommendedCount: 0 };
+
+  const { data: assetsData, error } = await supabase
     .from("assets")
-    .select("*", { count: "exact", head: true })
-    .eq("school_id", schoolId)
-    .in("status", ["Disposal Approved", "Disposal Rejected", "Rejected"]);
-  if (error) return 0;
-  return count ?? 0;
+    .select("asset_id, status")
+    .eq("school_id", schoolId);
+  if (error || !assetsData) return { actionableCount: 0, recommendedCount: 0 };
+
+  const actionableCount = assetsData.filter((a) =>
+    ["Disposal Approved", "Disposal Rejected", "Rejected"].includes(a.status),
+  ).length;
+
+  const candidateIds = assetsData
+    .filter((a) => a.asset_id && !NON_RECOMMENDABLE_STATUSES.includes(a.status))
+    .map((a) => a.asset_id);
+
+  if (candidateIds.length === 0) {
+    return { actionableCount, recommendedCount: 0 };
+  }
+
+  const [inspectionsRes, logsRes] = await Promise.all([
+    supabase
+      .from("asset_inspection")
+      .select(
+        "asset_id, asset_condition, remarks, follow_up_action, inspector_name, image_url, verified_at",
+      )
+      .in("asset_id", candidateIds)
+      .in("asset_condition", ["Recommended for Disposal", "Good"])
+      .order("verified_at", { ascending: false })
+      .then(
+        (res) => res,
+        () => ({ data: [], error: null }),
+      ),
+    supabase
+      .from("log_history")
+      .select("asset_id, log_details, log_timestamp")
+      .in("asset_id", candidateIds)
+      .or(
+        "log_details.ilike.Disposal Recommendation%,log_details.ilike.Marked Repaired%",
+      )
+      .order("log_timestamp", { ascending: false })
+      .then(
+        (res) => res,
+        () => ({ data: [], error: null }),
+      ),
+  ]);
+
+  const activeRecs = buildActiveRecommendationMap(
+    assetsData,
+    !inspectionsRes.error && inspectionsRes.data ? inspectionsRes.data : [],
+    !logsRes.error && logsRes.data ? logsRes.data : [],
+  );
+
+  return {
+    actionableCount,
+    recommendedCount: Object.keys(activeRecs).length,
+  };
 }
 
 async function queryPendingAuditCount(schoolId) {
@@ -111,6 +164,7 @@ function App() {
   const [pendingAlerts, setPendingAlerts] = useState([]);
   const [pendingMoveCount, setPendingMoveCount] = useState(0);
   const [actionableDisposalCount, setActionableDisposalCount] = useState(0);
+  const [recommendedDisposalCount, setRecommendedDisposalCount] = useState(0);
   const [pendingAuditCount, setPendingAuditCount] = useState(0);
 
   // Bring in all the complex logic from our Custom Hook
@@ -172,11 +226,16 @@ function App() {
   const activeActionableDisposalCount = canManageDisposals
     ? actionableDisposalCount
     : 0;
+  const activeRecommendedDisposalCount = canManageDisposals
+    ? recommendedDisposalCount
+    : 0;
 
   const refreshActionableDisposalCount = useCallback(async () => {
     if (!canManageDisposals || !userSchoolId) return;
-    const count = await queryActionableDisposalCount(userSchoolId);
-    setActionableDisposalCount(count);
+    const { actionableCount, recommendedCount } =
+      await queryDisposalBadgeCounts(userSchoolId);
+    setActionableDisposalCount(actionableCount);
+    setRecommendedDisposalCount(recommendedCount);
   }, [canManageDisposals, userSchoolId]);
 
   const canSeeAuditBadge = Boolean(
@@ -268,14 +327,18 @@ function App() {
     };
   }, [canReviewMoveRequests, userSchoolId]);
 
-  // Global actionable disposal count listener for Sidebar badge (Headmaster only)
+  // Global actionable disposal + teacher recommendation count listener (Headmaster only)
   useEffect(() => {
     if (!canManageDisposals || !userSchoolId) return;
     let cancelled = false;
 
     async function loadActionableDisposalCount() {
-      const count = await queryActionableDisposalCount(userSchoolId);
-      if (!cancelled) setActionableDisposalCount(count);
+      const { actionableCount, recommendedCount } =
+        await queryDisposalBadgeCounts(userSchoolId);
+      if (!cancelled) {
+        setActionableDisposalCount(actionableCount);
+        setRecommendedDisposalCount(recommendedCount);
+      }
     }
 
     loadActionableDisposalCount();
@@ -289,6 +352,28 @@ function App() {
           schema: "public",
           table: "assets",
           filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadActionableDisposalCount();
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "log_history",
+        },
+        () => {
+          loadActionableDisposalCount();
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "asset_inspection",
         },
         () => {
           loadActionableDisposalCount();
@@ -413,6 +498,7 @@ function App() {
         pendingAlertsCount={activePendingAlerts.length}
         pendingMoveCount={activePendingMoveCount}
         actionableDisposalCount={activeActionableDisposalCount}
+        recommendedDisposalCount={activeRecommendedDisposalCount}
         pendingAuditCount={activePendingAuditCount}
       />
 
@@ -508,6 +594,7 @@ function App() {
               schoolId={userSchoolId}
               userRole={userRole}
               navigate={navigate}
+              onDisposalsChanged={refreshActionableDisposalCount}
             />
           )}
           {currentTab === "assets-by-location" && (
@@ -539,7 +626,10 @@ function App() {
               user={session}
               userRole={userRole}
               schoolId={userSchoolId}
-              onAuditsChanged={refreshPendingAuditCount}
+              onAuditsChanged={() => {
+                void refreshPendingAuditCount();
+                if (canManageDisposals) void refreshActionableDisposalCount();
+              }}
             />
           )}
         </div>

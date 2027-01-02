@@ -35,6 +35,14 @@ import AssetBasicDetails from "./AssetBasicDetails";
 import AssetAdditionalDetails from "./AssetAdditionalDetails";
 import AssetImageUpload from "./AssetImageUpload";
 
+const ALLOWED_INITIAL_STATUSES = [
+  'Active',
+  'Under Maintenance',
+  'Audit Requested',
+  'Broken',
+  'Lost',
+];
+
 const INITIAL_FORM = {
   manualRegNo: '',
   nationalCode: '',
@@ -55,6 +63,7 @@ const INITIAL_FORM = {
   warrantyPeriod: '',
   supplierName: '',
   locationId: '',
+  status: 'Active',
   cspHeight: '',
   placementDate: '',
   responsibleOfficer: '',
@@ -328,7 +337,7 @@ export default function AssetRegistration({ user, schoolId, userRole, navigate }
         is_existing_asset: flow === 'existing',
         school_id: schoolId,
         staff_id: user.id,
-        status: 'Active',
+        status: ALLOWED_INITIAL_STATUSES.includes(form.status) ? form.status : 'Active',
       });
 
       let generatedQrDataUrl = null;

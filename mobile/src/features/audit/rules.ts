@@ -8,7 +8,7 @@ import { DISPOSAL_LOCKED_STATUSES, isDisposalLocked } from '../assets/status.ts'
 export const STATUS_AFTER_AUDIT: Partial<Record<AssetCondition, string>> = {
   Good: 'Active',
   'Needs Maintenance': 'Under Maintenance',
-  Damaged: 'Under Maintenance',
+  Damaged: 'Broken',
   Missing: 'Lost',
   // 'Recommended for Disposal' keeps the current status (disposal is approved on the web).
 };

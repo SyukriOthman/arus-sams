@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "../../supabaseClient";
+import { insertLogHistory } from "../../hooks/useAssets";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
@@ -9,6 +10,7 @@ import {
   ArrowPathIcon,
   ArrowUturnLeftIcon,
   CheckCircleIcon,
+  ClipboardDocumentListIcon,
   ClockIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
@@ -18,6 +20,11 @@ import {
   TrashIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import {
+  buildDisposalRecommendationMap,
+  buildActiveRecommendationMap,
+  formatDisposalRecommendationDismissedLog,
+} from "../../utils/disposalRecommendations";
 
 const DISPOSAL_BUCKET = "disposal-evidence";
 
@@ -34,11 +41,11 @@ const CELL_UNLOCK = { maxWidth: "none" };
 
 const renderSharedColGroup = () => (
   <colgroup>
-    <col className="w-[24%]" />
-    <col className="w-[16%]" />
-    <col className="w-[16%]" />
-    <col className="w-[28%]" />
-    <col className="w-[16%]" />
+    <col className="w-[22%]" />
+    <col className="w-[15%]" />
+    <col className="w-[15%]" />
+    <col className="w-[26%]" />
+    <col className="w-[22%]" />
   </colgroup>
 );
 
@@ -128,14 +135,21 @@ function sortByTimestampDesc(rows, primaryField) {
 }
 
 async function fetchDisposalData(schoolId) {
-  if (!schoolId) return { assets: [], locations: [] };
+  if (!schoolId) {
+    return {
+      assets: [],
+      recommendedAssets: [],
+      locations: [],
+      recommendationMap: {},
+      activeRecommendationMap: {},
+    };
+  }
 
   const [assetsRes, locationsRes] = await Promise.all([
     supabase
       .from("assets")
       .select("*")
       .eq("school_id", schoolId)
-      .in("status", DISPOSAL_STATUSES)
       .order("created_at", { ascending: false }),
     supabase
       .from("locations")
@@ -143,9 +157,72 @@ async function fetchDisposalData(schoolId) {
       .eq("school_id", schoolId),
   ]);
 
+  const allAssets = assetsRes.data || [];
+  const disposalAssets = allAssets.filter((a) =>
+    DISPOSAL_STATUSES.includes(a.status),
+  );
+  let recommendationMap = {};
+  let activeRecommendationMap = {};
+  let recommendedAssets = [];
+  const assetIds = allAssets.map((a) => a.asset_id);
+
+  if (assetIds.length > 0) {
+    const [inspectionsRes, logsRes] = await Promise.all([
+      supabase
+        .from("asset_inspection")
+        .select(
+          "asset_id, asset_condition, remarks, follow_up_action, inspector_name, image_url, verified_at",
+        )
+        .in("asset_id", assetIds)
+        .in("asset_condition", ["Recommended for Disposal", "Good"])
+        .order("verified_at", { ascending: false })
+        .then(
+          (res) => res,
+          () => ({ data: [], error: null }),
+        ),
+      supabase
+        .from("log_history")
+        .select("asset_id, log_details, log_timestamp")
+        .in("asset_id", assetIds)
+        .or(
+          "log_details.ilike.Disposal Recommendation%,log_details.ilike.Marked Repaired%",
+        )
+        .order("log_timestamp", { ascending: false })
+        .then(
+          (res) => res,
+          () => ({ data: [], error: null }),
+        ),
+    ]);
+
+    const inspections =
+      !inspectionsRes.error && inspectionsRes.data ? inspectionsRes.data : [];
+    const logs = !logsRes.error && logsRes.data ? logsRes.data : [];
+
+    recommendationMap = buildDisposalRecommendationMap(inspections, logs);
+    activeRecommendationMap = buildActiveRecommendationMap(
+      allAssets,
+      inspections,
+      logs,
+    );
+    recommendedAssets = allAssets
+      .filter((a) => Boolean(activeRecommendationMap[a.asset_id]))
+      .sort((a, b) => {
+        const timeA = new Date(
+          activeRecommendationMap[a.asset_id]?.recordedAt || 0,
+        ).getTime();
+        const timeB = new Date(
+          activeRecommendationMap[b.asset_id]?.recordedAt || 0,
+        ).getTime();
+        return timeB - timeA;
+      });
+  }
+
   return {
-    assets: assetsRes.data || [],
+    assets: disposalAssets,
+    recommendedAssets,
     locations: locationsRes.data || [],
+    recommendationMap,
+    activeRecommendationMap,
   };
 }
 
@@ -155,7 +232,10 @@ export default function AssetDisposalView({
   onDisposalsChanged,
 }) {
   const [assets, setAssets] = useState([]);
+  const [recommendedAssets, setRecommendedAssets] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [recommendationMap, setRecommendationMap] = useState({});
+  const [activeRecommendationMap, setActiveRecommendationMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [toast, setToast] = useState(null);
@@ -165,13 +245,19 @@ export default function AssetDisposalView({
   const [finalizeError, setFinalizeError] = useState("");
   const [detailsAsset, setDetailsAsset] = useState(null);
 
-  const [requestAgainAsset, setRequestAgainAsset] = useState(null);
+  const [requestModal, setRequestModal] = useState(null);
   const [requestRemarks, setRequestRemarks] = useState("");
   const [evidenceFile, setEvidenceFile] = useState(null);
   const [evidencePreviewUrl, setEvidencePreviewUrl] = useState("");
   const [requestError, setRequestError] = useState("");
   const [submittingRequest, setSubmittingRequest] = useState(false);
   const [returningAssetId, setReturningAssetId] = useState(null);
+
+  const [dismissModalAsset, setDismissModalAsset] = useState(null);
+  const [dismissReason, setDismissReason] = useState("");
+  const [dismissError, setDismissError] = useState("");
+  const [dismissingRecommendation, setDismissingRecommendation] =
+    useState(false);
 
   const isHeadmaster = userRole === "headmaster";
 
@@ -194,7 +280,10 @@ export default function AssetDisposalView({
     try {
       const res = await fetchDisposalData(schoolId);
       setAssets(res.assets);
+      setRecommendedAssets(res.recommendedAssets);
       setLocations(res.locations);
+      setRecommendationMap(res.recommendationMap);
+      setActiveRecommendationMap(res.activeRecommendationMap);
     } finally {
       setLoading(false);
     }
@@ -212,7 +301,10 @@ export default function AssetDisposalView({
         const res = await fetchDisposalData(schoolId);
         if (ignore) return;
         setAssets(res.assets);
+        setRecommendedAssets(res.recommendedAssets);
         setLocations(res.locations);
+        setRecommendationMap(res.recommendationMap);
+        setActiveRecommendationMap(res.activeRecommendationMap);
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -229,6 +321,28 @@ export default function AssetDisposalView({
           schema: "public",
           table: "assets",
           filter: `school_id=eq.${schoolId}`,
+        },
+        () => {
+          loadDisposals();
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "log_history",
+        },
+        () => {
+          loadDisposals();
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "asset_inspection",
         },
         () => {
           loadDisposals();
@@ -327,25 +441,86 @@ export default function AssetDisposalView({
     [matchingAssets],
   );
 
-  const resetRequestAgainState = () => {
+  const matchingRecommendedAssets = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return recommendedAssets;
+    return recommendedAssets.filter((asset) => {
+      const rec = activeRecommendationMap[asset.asset_id];
+      return (
+        (asset.asset_name || "").toLowerCase().includes(q) ||
+        (asset.qr_code_id || "").toLowerCase().includes(q) ||
+        (asset.asset_id || "").toLowerCase().includes(q) ||
+        (rec?.note || "").toLowerCase().includes(q) ||
+        (locationPaths[asset.location_id] || "").toLowerCase().includes(q)
+      );
+    });
+  }, [recommendedAssets, activeRecommendationMap, searchTerm, locationPaths]);
+
+  const resetRequestModalState = () => {
     if (evidencePreviewUrl) {
       URL.revokeObjectURL(evidencePreviewUrl);
     }
-    setRequestAgainAsset(null);
+    setRequestModal(null);
     setRequestRemarks("");
     setEvidenceFile(null);
     setEvidencePreviewUrl("");
     setRequestError("");
   };
 
-  const openRequestAgainModal = (asset) => {
-    resetRequestAgainState();
-    setRequestAgainAsset(asset);
+  const openRequestModal = (asset, isResubmit = false) => {
+    resetRequestModalState();
+    setRequestModal({ asset, isResubmit });
   };
 
-  const closeRequestAgainModal = () => {
+  const closeRequestModal = () => {
     if (submittingRequest) return;
-    resetRequestAgainState();
+    resetRequestModalState();
+  };
+
+  const openDismissModal = (asset) => {
+    setDismissModalAsset(asset);
+    setDismissReason("");
+    setDismissError("");
+  };
+
+  const closeDismissModal = () => {
+    if (dismissingRecommendation) return;
+    setDismissModalAsset(null);
+    setDismissReason("");
+    setDismissError("");
+  };
+
+  const handleConfirmDismissRecommendation = async (e) => {
+    e.preventDefault();
+    if (!dismissModalAsset || !isHeadmaster) return;
+
+    setDismissingRecommendation(true);
+    setDismissError("");
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      await insertLogHistory(supabase, {
+        assetId: dismissModalAsset.asset_id,
+        staffId: user?.id || null,
+        logDetails: formatDisposalRecommendationDismissedLog(dismissReason),
+      });
+
+      const name = dismissModalAsset.asset_name || dismissModalAsset.asset_id;
+      setDismissModalAsset(null);
+      setDismissReason("");
+      showToast(`Dismissed disposal recommendation for ${name}.`);
+      await refreshData();
+      if (onDisposalsChanged) onDisposalsChanged();
+    } catch (err) {
+      setDismissError(
+        err.message || "Failed to dismiss disposal recommendation.",
+      );
+    } finally {
+      setDismissingRecommendation(false);
+    }
   };
 
   const handleEvidenceFileChange = (e) => {
@@ -372,10 +547,12 @@ export default function AssetDisposalView({
     setEvidencePreviewUrl(URL.createObjectURL(file));
   };
 
-  const handleSubmitRequestAgain = async (e) => {
+  const handleSubmitRequestModal = async (e) => {
     e.preventDefault();
-    if (!requestAgainAsset || !isHeadmaster) return;
+    if (!requestModal?.asset || !isHeadmaster) return;
 
+    const targetAsset = requestModal.asset;
+    const isResubmit = Boolean(requestModal.isResubmit);
     const trimmedRemarks = requestRemarks.trim();
     if (!trimmedRemarks) {
       setRequestError("Justification comment is required for disposal.");
@@ -397,7 +574,7 @@ export default function AssetDisposalView({
       } = await supabase.auth.getUser();
 
       const compressedFile = await compressImageFile(evidenceFile, 1024, 0.65);
-      const filePath = `${schoolId || "school"}/${requestAgainAsset.asset_id}-${Date.now()}.jpg`;
+      const filePath = `${schoolId || "school"}/${targetAsset.asset_id}-${Date.now()}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from(DISPOSAL_BUCKET)
@@ -426,17 +603,23 @@ export default function AssetDisposalView({
           disposal_remarks: trimmedRemarks,
           disposal_evidence_url: publicUrl,
         })
-        .eq("asset_id", requestAgainAsset.asset_id);
+        .eq("asset_id", targetAsset.asset_id);
 
       if (error) throw error;
 
-      const name = requestAgainAsset.asset_name || requestAgainAsset.asset_id;
-      resetRequestAgainState();
-      showToast(`Updated disposal request submitted to Ministry for ${name}.`);
+      const name = targetAsset.asset_name || targetAsset.asset_id;
+      resetRequestModalState();
+      showToast(
+        isResubmit
+          ? `Updated disposal request submitted to Ministry for ${name}.`
+          : `Disposal request submitted to Ministry for ${name}.`,
+      );
       await refreshData();
       if (onDisposalsChanged) onDisposalsChanged();
     } catch (err) {
-      setRequestError(err.message || "Failed to resubmit disposal request.");
+      setRequestError(
+        err.message || "Failed to submit disposal request.",
+      );
     } finally {
       setSubmittingRequest(false);
     }
@@ -610,6 +793,153 @@ export default function AssetDisposalView({
         )}
       </div>
 
+      {/* SECTION 0: RECOMMENDED BY TEACHER (HEADMASTER INBOX) */}
+      {isHeadmaster && matchingRecommendedAssets.length > 0 && (
+        <Card className="overflow-hidden border-amber-200 border-t-4 border-t-amber-500">
+          <div className="px-5 py-4 sm:px-6 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base md:text-lg font-bold text-slate-800">
+                Recommended by Teacher
+              </h2>
+              <span className="px-2 py-0.5 text-xs font-bold tabular-nums-ops rounded-full bg-amber-500 text-slate-950">
+                {matchingRecommendedAssets.length}
+              </span>
+            </div>
+            <span className="text-xs font-medium text-slate-500">
+              Review staff note &amp; proof before submitting to Ministry
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="table-fixed w-full min-w-[920px] divide-y divide-slate-200 text-sm">
+              {renderSharedColGroup()}
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
+                        Asset
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
+                        Location
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
+                        Recommended At
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
+                        Recommendation &amp; Proof
+                      </th>
+                      <th className="px-5 py-3 text-right text-xs font-bold text-slate-500 uppercase">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 bg-white">
+                    {matchingRecommendedAssets.map((asset) => {
+                      const rec = activeRecommendationMap[asset.asset_id];
+                      const proofUrl = rec?.proofUrl || asset.image_url || null;
+                      return (
+                        <tr key={asset.asset_id} className="hover:bg-slate-50">
+                          <td
+                            className="px-5 py-3.5 align-top"
+                            style={CELL_UNLOCK}
+                          >
+                            <div className="font-bold text-slate-900 text-sm">
+                              {asset.asset_name}
+                            </div>
+                            <div className="font-mono text-xs text-slate-500">
+                              {asset.qr_code_id || asset.asset_id}
+                            </div>
+                            <div className="mt-1">
+                              <Badge
+                                variant={
+                                  asset.status === "Active"
+                                    ? "success"
+                                    : "warning"
+                                }
+                              >
+                                {asset.status || "Unknown"}
+                              </Badge>
+                            </div>
+                          </td>
+                          <td
+                            className="px-5 py-3.5 text-slate-700 align-top"
+                            style={CELL_UNLOCK}
+                          >
+                            <span title={locationPaths[asset.location_id]}>
+                              {getShortLocation(asset.location_id)}
+                            </span>
+                          </td>
+                          <td
+                            className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-600 tabular-nums-ops align-top space-y-0.5"
+                            style={CELL_UNLOCK}
+                          >
+                            <div>{formatDate(rec?.recordedAt)}</div>
+                            <div className="text-[11px] text-slate-500 whitespace-normal">
+                              {rec?.source || "Staff Note"}
+                              {rec?.author ? ` · ${rec.author}` : ""}
+                            </div>
+                          </td>
+                          <td
+                            className="px-5 py-3.5 text-slate-600 space-y-2 align-top"
+                            style={CELL_UNLOCK}
+                          >
+                            <span className="block whitespace-normal leading-snug text-xs text-amber-900">
+                              {rec?.note || "Recommended for disposal."}
+                            </span>
+                            {proofUrl ? (
+                              <a
+                                href={proofUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:text-emerald-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded"
+                              >
+                                <PhotoIcon className="w-4 h-4 shrink-0" />
+                                <span className="whitespace-nowrap">
+                                  View proof
+                                </span>
+                              </a>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-xs text-slate-500 italic">
+                                <PhotoIcon className="w-3.5 h-3.5 shrink-0" />
+                                No photo
+                              </span>
+                            )}
+                          </td>
+                          <td
+                            className="px-5 py-3.5 text-right whitespace-nowrap align-top"
+                            style={CELL_UNLOCK}
+                          >
+                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              <Button
+                                type="button"
+                                variant="cancel"
+                                size="sm"
+                                className="h-8 px-2.5 text-red-600 border-red-300 hover:bg-red-50 hover:border-red-400 whitespace-nowrap shrink-0"
+                                onClick={() => openRequestModal(asset, false)}
+                              >
+                                <PaperAirplaneIcon className="w-4 h-4 shrink-0" />
+                                <span>Request Disposal</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="h-8 px-2.5 whitespace-nowrap shrink-0"
+                                title="Dismiss teacher recommendation"
+                                onClick={() => openDismissModal(asset)}
+                              >
+                                Dismiss
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+        </Card>
+      )}
+
       {/* SECTION 1: APPROVED */}
       <Card
         className={`overflow-hidden ${
@@ -648,7 +978,7 @@ export default function AssetDisposalView({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-fixed w-full min-w-[780px] divide-y divide-slate-200 text-sm">
+            <table className="table-fixed w-full min-w-[920px] divide-y divide-slate-200 text-sm">
               {renderSharedColGroup()}
               <thead className="bg-slate-50">
                 <tr>
@@ -765,7 +1095,7 @@ export default function AssetDisposalView({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-fixed w-full min-w-[780px] divide-y divide-slate-200 text-sm">
+            <table className="table-fixed w-full min-w-[920px] divide-y divide-slate-200 text-sm">
               {renderSharedColGroup()}
               <thead className="bg-slate-50">
                 <tr>
@@ -821,6 +1151,12 @@ export default function AssetDisposalView({
                       <span className="block whitespace-normal leading-snug text-xs text-slate-700 mb-2">
                         {asset.disposal_remarks || "No remarks recorded."}
                       </span>
+                      {recommendationMap[asset.asset_id] && (
+                        <p className="text-[11px] leading-snug text-amber-800 mb-2">
+                          <span className="font-semibold">Staff Rec.:</span>{" "}
+                          {recommendationMap[asset.asset_id].note}
+                        </p>
+                      )}
                       <div>{renderEvidencePreview(asset)}</div>
                     </td>
                   </tr>
@@ -849,7 +1185,7 @@ export default function AssetDisposalView({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="table-fixed w-full min-w-[780px] divide-y divide-slate-200 text-sm">
+            <table className="table-fixed w-full min-w-[920px] divide-y divide-slate-200 text-sm">
               {renderSharedColGroup()}
               <thead className="bg-slate-50">
                 <tr>
@@ -910,6 +1246,12 @@ export default function AssetDisposalView({
                         {asset.disposal_remarks ||
                           "No rejection notes recorded."}
                       </span>
+                      {recommendationMap[asset.asset_id] && (
+                        <p className="text-[11px] leading-snug text-amber-800">
+                          <span className="font-semibold">Staff Rec.:</span>{" "}
+                          {recommendationMap[asset.asset_id].note}
+                        </p>
+                      )}
                       <div>{renderEvidencePreview(asset)}</div>
                     </td>
                     <td
@@ -919,11 +1261,11 @@ export default function AssetDisposalView({
                       {isHeadmaster ? (
                         <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                           <Button
-                            variant="secondary"
+                            variant="cancel"
                             size="sm"
-                            className="h-8 whitespace-nowrap shrink-0"
+                            className="h-8 px-2.5 text-red-600 border-red-300 hover:bg-red-50 hover:border-red-400 whitespace-nowrap shrink-0"
                             disabled={returningAssetId === asset.asset_id}
-                            onClick={() => openRequestAgainModal(asset)}
+                            onClick={() => openRequestModal(asset, true)}
                           >
                             <PaperAirplaneIcon className="w-4 h-4 shrink-0" />
                             <span>Request Again</span>
@@ -994,7 +1336,7 @@ export default function AssetDisposalView({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-fixed w-full min-w-[780px] divide-y divide-slate-200 text-sm">
+            <table className="table-fixed w-full min-w-[920px] divide-y divide-slate-200 text-sm">
               {renderSharedColGroup()}
               <thead className="bg-slate-50">
                 <tr>
@@ -1091,12 +1433,12 @@ export default function AssetDisposalView({
         )}
       </Card>
 
-      {/* REQUEST DISPOSAL AGAIN MODAL */}
-      {requestAgainAsset && (
+      {/* REQUEST / RESUBMIT DISPOSAL MODAL */}
+      {requestModal?.asset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
-            onClick={closeRequestAgainModal}
+            onClick={closeRequestModal}
           />
 
           <div className="relative z-10 w-full max-w-md">
@@ -1105,34 +1447,63 @@ export default function AssetDisposalView({
                 <div className="flex items-center gap-2">
                   <TrashIcon className="w-5 h-5 text-amber-600" />
                   <h3 className="text-lg font-bold text-slate-800">
-                    Request Disposal Again
+                    {requestModal.isResubmit
+                      ? "Request Disposal Again"
+                      : "Request Asset Disposal"}
                   </h3>
                 </div>
                 <button
                   type="button"
-                  onClick={closeRequestAgainModal}
-                  aria-label="Close resubmit disposal modal"
-                  title="Close resubmit disposal modal"
+                  onClick={closeRequestModal}
+                  aria-label="Close disposal request modal"
+                  title="Close disposal request modal"
                   className="p-1 hover:bg-slate-200/70 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <XMarkIcon className="w-5 h-5 text-slate-500" />
                 </button>
               </div>
 
-              <form onSubmit={handleSubmitRequestAgain} className="p-6 space-y-4">
+              <form onSubmit={handleSubmitRequestModal} className="p-6 space-y-4">
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm space-y-1">
                   <div className="font-bold text-slate-900">
-                    {requestAgainAsset.asset_name}
+                    {requestModal.asset.asset_name}
                   </div>
                   <div className="font-mono text-xs text-slate-500">
-                    {requestAgainAsset.qr_code_id || requestAgainAsset.asset_id}
+                    {requestModal.asset.qr_code_id || requestModal.asset.asset_id}
                   </div>
                 </div>
 
-                {requestAgainAsset.disposal_remarks && (
-                  <div className="bg-red-50/70 border border-red-200 rounded-lg p-3 text-xs text-red-800">
-                    <span className="font-bold">Previous Ministry Note:</span>{" "}
-                    {requestAgainAsset.disposal_remarks}
+                {requestModal.isResubmit &&
+                  requestModal.asset.disposal_remarks && (
+                    <div className="bg-red-50/70 border border-red-200 rounded-lg p-3 text-xs text-red-800">
+                      <span className="font-bold">Previous Ministry Note:</span>{" "}
+                      {requestModal.asset.disposal_remarks}
+                    </div>
+                  )}
+
+                {recommendationMap[requestModal.asset.asset_id] && (
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-1.5">
+                    <p>
+                      <span className="font-bold">
+                        Staff Recommendation (Read-Only):
+                      </span>{" "}
+                      {recommendationMap[requestModal.asset.asset_id].note}
+                    </p>
+                    {(recommendationMap[requestModal.asset.asset_id].proofUrl ||
+                      requestModal.asset.image_url) && (
+                      <a
+                        href={
+                          recommendationMap[requestModal.asset.asset_id]
+                            .proofUrl || requestModal.asset.image_url
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                      >
+                        <PhotoIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>View teacher proof</span>
+                      </a>
+                    )}
                   </div>
                 )}
 
@@ -1153,14 +1524,16 @@ export default function AssetDisposalView({
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    Updated Evidence Photo (Required)
+                    {requestModal.isResubmit
+                      ? "Updated Evidence Photo (Required)"
+                      : "Evidence Photo (Required)"}
                   </label>
                   <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-4 cursor-pointer bg-slate-50/60 transition-colors">
                     <PhotoIcon className="w-7 h-7 text-slate-400 mb-1.5" />
                     <span className="text-xs font-semibold text-slate-700">
                       {evidenceFile
                         ? evidenceFile.name
-                        : "Choose updated photo showing asset condition"}
+                        : "Choose photo showing asset condition"}
                     </span>
                     <span className="text-[11px] text-slate-500 mt-0.5">
                       PNG, JPG, or WEBP (auto-compressed before upload)
@@ -1178,7 +1551,7 @@ export default function AssetDisposalView({
                     <div className="mt-3 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
                       <img
                         src={evidencePreviewUrl}
-                        alt="Updated disposal evidence preview"
+                        alt="Disposal evidence preview"
                         className="w-full h-40 object-cover"
                       />
                     </div>
@@ -1194,7 +1567,7 @@ export default function AssetDisposalView({
                 <div className="flex gap-3 pt-2">
                   <Button
                     type="button"
-                    onClick={closeRequestAgainModal}
+                    onClick={closeRequestModal}
                     variant="cancel"
                     disabled={submittingRequest}
                     className="flex-1 py-2.5"
@@ -1209,7 +1582,9 @@ export default function AssetDisposalView({
                   >
                     {submittingRequest
                       ? "Uploading & Saving..."
-                      : "Resubmit to Ministry"}
+                      : requestModal.isResubmit
+                        ? "Resubmit to Ministry"
+                        : "Submit to Ministry"}
                   </Button>
                 </div>
               </form>
@@ -1373,6 +1748,17 @@ export default function AssetDisposalView({
                   </p>
                 </div>
 
+                {recommendationMap[detailsAsset.asset_id] && (
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-700 mb-1">
+                      Staff Disposal Recommendation (Read-Only)
+                    </p>
+                    <p className="text-amber-900 bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-xs leading-snug">
+                      {recommendationMap[detailsAsset.asset_id].note}
+                    </p>
+                  </div>
+                )}
+
                 {detailsAsset.disposal_evidence_url && (
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
@@ -1424,6 +1810,108 @@ export default function AssetDisposalView({
                   Close
                 </Button>
               </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* DISMISS TEACHER RECOMMENDATION MODAL */}
+      {dismissModalAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={closeDismissModal}
+          />
+
+          <div className="relative z-10 w-full max-w-md">
+            <Card className="w-full shadow-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ClipboardDocumentListIcon className="w-5 h-5 text-slate-600" />
+                  <h3 className="text-lg font-bold text-slate-800">
+                    Dismiss Recommendation
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeDismissModal}
+                  aria-label="Close dismiss recommendation modal"
+                  title="Close dismiss recommendation modal"
+                  className="p-1 hover:bg-slate-200/70 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                  <XMarkIcon className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleConfirmDismissRecommendation}
+                className="p-6 space-y-4"
+              >
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm space-y-1">
+                  <div className="font-bold text-slate-900">
+                    {dismissModalAsset.asset_name}
+                  </div>
+                  <div className="font-mono text-xs text-slate-500">
+                    {dismissModalAsset.qr_code_id || dismissModalAsset.asset_id}
+                  </div>
+                </div>
+
+                {activeRecommendationMap[dismissModalAsset.asset_id] && (
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+                    <span className="font-bold">Teacher Recommendation:</span>{" "}
+                    {activeRecommendationMap[dismissModalAsset.asset_id].note}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    Reason / Note (Optional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={dismissReason}
+                    onChange={(e) => setDismissReason(e.target.value)}
+                    placeholder="e.g. Asset can be repaired locally or keep in service"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm text-slate-800 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                    autoFocus
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    Recorded in asset history. Current status (
+                    <span className="font-semibold">
+                      {dismissModalAsset.status || "Active"}
+                    </span>
+                    ) will remain unchanged.
+                  </p>
+                </div>
+
+                {dismissError && (
+                  <p className="text-xs font-semibold text-red-600">
+                    {dismissError}
+                  </p>
+                )}
+
+                <div className="flex gap-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="flex-1 py-2.5"
+                    disabled={dismissingRecommendation}
+                    onClick={closeDismissModal}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="cancel"
+                    className="flex-1 py-2.5 text-red-600 border-red-300 hover:bg-red-50 hover:border-red-400"
+                    disabled={dismissingRecommendation}
+                  >
+                    {dismissingRecommendation
+                      ? "Dismissing..."
+                      : "Dismiss Recommendation"}
+                  </Button>
+                </div>
+              </form>
             </Card>
           </div>
         </div>

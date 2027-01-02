@@ -75,6 +75,10 @@ export function formatAssetStatusCell(
     label = "DISPOSED";
   } else if (asset?.status === "Lost") {
     label = "LOST";
+  } else if (asset?.status === "Under Maintenance") {
+    label = "UNDER MAINTENANCE";
+  } else if (asset?.status === "Broken") {
+    label = "BROKEN";
   } else if (asset?.home_location_id) {
     label = "MOVED";
   } else if (lastAudit?.usage_status === "In Use") {

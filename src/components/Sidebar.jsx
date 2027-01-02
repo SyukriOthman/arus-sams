@@ -217,6 +217,7 @@ export default function Sidebar({
   pendingAlertsCount = 0,
   pendingMoveCount = 0,
   actionableDisposalCount = 0,
+  recommendedDisposalCount = 0,
   pendingAuditCount = 0,
 }) {
   const role = session?.role || userRole || "";
@@ -348,7 +349,9 @@ export default function Sidebar({
           renderSidebarCountBadge(pendingMoveCount)}
         {item.id === "asset-disposal" &&
           role === "headmaster" &&
-          renderSidebarCountBadge(actionableDisposalCount)}
+          renderSidebarCountBadge(
+            actionableDisposalCount + recommendedDisposalCount,
+          )}
         {item.id === "web-audit" &&
           role === "asset_teacher" &&
           renderSidebarCountBadge(pendingAuditCount)}

@@ -23,6 +23,10 @@ import Input from "../components/ui/Input";
 import Textarea from "../components/ui/Textarea";
 import Select from "../components/ui/Select";
 import PageHeader from "../components/ui/PageHeader";
+import {
+  isDisposalLockedStatus,
+  formatDisposalRecommendationLog,
+} from "../utils/disposalRecommendations";
 
 const CONDITIONS = [
   { value: "Good", label: "Good - Baik", badge: "active" },
@@ -1137,24 +1141,54 @@ export default function WebAudit({
       const statusMap = {
         Good: "Active",
         "Needs Maintenance": "Under Maintenance",
-        Damaged: "Under Maintenance",
+        Damaged: "Broken",
         Missing: "Lost",
         "Recommended for Disposal": asset.status,
       };
       const newStatus = statusMap[physicalCondition] ?? asset.status;
-      if (newStatus !== asset.status) {
-        await supabase
+      let keptStatus = null;
+
+      if (isDisposalLockedStatus(asset.status)) {
+        keptStatus = asset.status;
+      } else if (newStatus !== asset.status) {
+        const { data: updatedRows, error: updErr } = await supabase
           .from("assets")
           .update({ status: newStatus })
-          .eq("asset_id", asset.asset_id);
+          .eq("asset_id", asset.asset_id)
+          .or(
+            'status.is.null,status.not.in.("Disposal Requested","Disposal Approved","Disposed")',
+          )
+          .select("asset_id");
+
+        if (!updErr && (!updatedRows || updatedRows.length === 0)) {
+          const { data: latestRow } = await supabase
+            .from("assets")
+            .select("status")
+            .eq("asset_id", asset.asset_id)
+            .maybeSingle();
+          if (isDisposalLockedStatus(latestRow?.status)) {
+            keptStatus = latestRow.status;
+          }
+        }
       }
 
       try {
+        const recNote = [remarks.trim(), followUp.trim()]
+          .filter(Boolean)
+          .join(" · ");
+        const logDetails =
+          physicalCondition === "Recommended for Disposal"
+            ? formatDisposalRecommendationLog(
+                recNote || `Flagged during audit (Usage=${usageStatus})`,
+                "Audit",
+              )
+            : `Audit: Condition=${physicalCondition}, Usage=${usageStatus}`;
+
         await supabase.from("log_history").insert([
           {
             asset_id: asset.asset_id,
             staff_id: user?.id || null,
-            log_details: `Audit: Condition=${physicalCondition}, Usage=${usageStatus}`,
+            log_details: logDetails,
             log_timestamp: now.toISOString(),
           },
         ]);
@@ -1170,6 +1204,7 @@ export default function WebAudit({
         qrId: asset.qr_code_id,
         condition: physicalCondition,
         time: `${inspectionDate} ${inspectionTime}`,
+        keptStatus,
       });
     } catch (err) {
       setSubmitError("Failed to save audit: " + err.message);
@@ -1234,6 +1269,11 @@ export default function WebAudit({
             >
               {submitted.condition}
             </Badge>
+            {submitted.keptStatus && (
+              <p className="w-full text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                Existing status (<span className="font-bold">{submitted.keptStatus}</span>) was preserved.
+              </p>
+            )}
           </div>
         </Card>
 
@@ -2469,6 +2509,12 @@ export default function WebAudit({
                   })),
                 ]}
               />
+
+              {physicalCondition === "Recommended for Disposal" && (
+                <p className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900">
+                  Add unfixable or disposal details in Remarks / Follow-up Action — saved read-only for Headmaster disposal review without changing asset status.
+                </p>
+              )}
 
               <Textarea
                 label="Remarks"

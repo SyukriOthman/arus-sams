@@ -10,7 +10,7 @@ const OTHERS = ['Active', 'Safe', 'Audit Requested', 'Under Maintenance', 'Broke
 const RESULTS: [AssetCondition, string | null][] = [
   ['Good', 'Active'],
   ['Needs Maintenance', 'Under Maintenance'],
-  ['Damaged', 'Under Maintenance'],
+  ['Damaged', 'Broken'],
   ['Missing', 'Lost'],
   ['Recommended for Disposal', null], // keeps the current status
 ];
@@ -72,7 +72,7 @@ test('approved by the Ministry after the scan: the new status is kept and report
 test('rejected by the Ministry after the scan: the audit updates the status', async () => {
   const { row, deps } = fake('Active');
   assert.equal(await applyAuditStatus('Damaged', 'Disposal Requested', deps), null);
-  assert.equal(row.status, 'Under Maintenance');
+  assert.equal(row.status, 'Broken');
 });
 
 test('the saved audit does not fail when the status cannot be updated or read', async () => {
