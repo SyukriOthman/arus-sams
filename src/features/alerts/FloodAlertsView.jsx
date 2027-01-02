@@ -4,6 +4,7 @@ import Card from "../../components/ui/Card";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import {
+  areDemoControlsEnabled,
   formatEvacuationFeedback,
   formatMetric,
   formatSimulateFeedback,
@@ -114,6 +115,7 @@ export default function FloodAlertsView({
   const canVerifyAlerts = ["headmaster", "asset_teacher", "superadmin"].includes(
     String(userRole || "").toLowerCase()
   );
+  const showDemoControls = canVerifyAlerts && areDemoControlsEnabled();
 
   const applyAlertRows = useCallback(async (rows, isCancelled = () => false) => {
     const { pending, history, broadcastIds } = partitionAlerts(rows);
@@ -216,7 +218,7 @@ export default function FloodAlertsView({
   const handleSimulateAlert = async (tierOverride) => {
     const activeTier =
       typeof tierOverride === "string" ? tierOverride : simulateTier;
-    if (simulating || !schoolId) return null;
+    if (!showDemoControls || simulating || !schoolId) return null;
 
     setSimulating(true);
     setActionError("");
@@ -256,6 +258,7 @@ export default function FloodAlertsView({
   };
 
   const handleStartEscalationDemo = async () => {
+    if (!showDemoControls) return;
     const data = await handleSimulateAlert("warning");
     if (!data?.alert_id) return;
     setDemoEscalation({
@@ -267,6 +270,7 @@ export default function FloodAlertsView({
   };
 
   const handleTriggerEscalatedDanger = async () => {
+    if (!showDemoControls) return;
     const data = await handleSimulateAlert("danger");
     if (!data?.alert_id) return;
     setDemoEscalation((prev) =>
@@ -281,7 +285,7 @@ export default function FloodAlertsView({
   };
 
   const handleResetDemo = async () => {
-    if (resettingDemo || !schoolId) return;
+    if (!showDemoControls || resettingDemo || !schoolId) return;
 
     setResettingDemo(true);
     setActionError("");
@@ -447,7 +451,7 @@ export default function FloodAlertsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-            {canVerifyAlerts && (
+            {showDemoControls && (
               <>
                 <select
                   aria-label="Simulated alert tier"
@@ -514,7 +518,7 @@ export default function FloodAlertsView({
       </Card>
 
       {/* LIVE ESCALATION DEMO STEP BANNER */}
-      {canVerifyAlerts && demoEscalation && (
+      {showDemoControls && demoEscalation && (
         <div
           className={`flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border text-sm ${
             demoEscalation.dangerTriggered

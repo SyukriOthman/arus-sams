@@ -42,6 +42,8 @@ function readSnapshot(schoolId) {
       protectInPlaceAssets: Array.isArray(parsed.protectInPlaceAssets)
         ? parsed.protectInPlaceAssets
         : [],
+      schoolName:
+        typeof parsed.schoolName === "string" ? parsed.schoolName : "",
       cachedAt: parsed.cachedAt || null,
       isOfflineDraft: Boolean(parsed.isOfflineDraft) || hasDraftOrders,
     };
@@ -56,6 +58,7 @@ function writeSnapshot(
   locationMap,
   isOfflineDraft = false,
   protectInPlaceAssets = [],
+  schoolName = "",
 ) {
   if (!schoolId || typeof window === "undefined") return null;
   try {
@@ -69,6 +72,7 @@ function writeSnapshot(
         orders,
         locationMap,
         protectInPlaceAssets,
+        schoolName,
         cachedAt,
         isOfflineDraft: draftFlag,
       }),
@@ -135,7 +139,7 @@ function getLocationHierarchy(locationObj, locationMap) {
 
 // Pure async helper outside component (no setState inside)
 async function loadEvacuationOrdersData(schoolId) {
-  const [ordersRes, locationsRes, immovableRes] = await Promise.all([
+  const [ordersRes, locationsRes, immovableRes, schoolRes] = await Promise.all([
     supabase
       .from("evacuation_orders")
       .select(
@@ -182,11 +186,26 @@ async function loadEvacuationOrdersData(schoolId) {
       .eq("is_movable", false)
       .in("status", ["Active", "Safe"])
       .order("asset_name", { ascending: true }),
+
+    supabase
+      .from("schools")
+      .select("school_name")
+      .eq("school_id", schoolId)
+      .maybeSingle()
+      .then(
+        (res) => res,
+        () => ({ data: null, error: null }),
+      ),
   ]);
 
   if (ordersRes.error) throw ordersRes.error;
   if (locationsRes.error) throw locationsRes.error;
   if (immovableRes.error) throw immovableRes.error;
+
+  const schoolName =
+    !schoolRes?.error && typeof schoolRes?.data?.school_name === "string"
+      ? schoolRes.data.school_name.trim()
+      : "";
 
   const rawOrders = ordersRes.data || [];
 
@@ -228,6 +247,7 @@ async function loadEvacuationOrdersData(schoolId) {
     orders: currentWaveOrders,
     locationMap: locLookup,
     protectInPlaceAssets: immovableRes.data || [],
+    schoolName,
   };
 }
 
@@ -239,6 +259,7 @@ export default function EvacuationTracker({
   const [orders, setOrders] = useState([]);
   const [locationMap, setLocationMap] = useState({});
   const [protectInPlaceAssets, setProtectInPlaceAssets] = useState([]);
+  const [schoolName, setSchoolName] = useState("");
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -313,6 +334,7 @@ export default function EvacuationTracker({
       setOrders(cached.orders);
       setLocationMap(cached.locationMap);
       setProtectInPlaceAssets(cached.protectInPlaceAssets || []);
+      if (cached.schoolName) setSchoolName(cached.schoolName);
       setLastSyncedAt(cached.cachedAt);
       setIsOfflineDraft(Boolean(cached.isOfflineDraft));
     }
@@ -323,7 +345,10 @@ export default function EvacuationTracker({
         orders: waveOrders,
         locationMap: locLookup,
         protectInPlaceAssets: immovableList,
+        schoolName: loadedSchoolName,
       } = await loadEvacuationOrdersData(schoolId);
+      const resolvedSchoolName =
+        loadedSchoolName || cached?.schoolName || "";
 
       const currentCached = readSnapshot(schoolId);
       if (
@@ -331,6 +356,7 @@ export default function EvacuationTracker({
         waveOrders.length === 0
       ) {
         setProtectInPlaceAssets(immovableList);
+        if (resolvedSchoolName) setSchoolName(resolvedSchoolName);
         setIsOfflineDraft(true);
         setIsUsingCache(true);
         setActionError(
@@ -342,12 +368,14 @@ export default function EvacuationTracker({
       setLocationMap(locLookup);
       setOrders(waveOrders);
       setProtectInPlaceAssets(immovableList);
+      if (resolvedSchoolName) setSchoolName(resolvedSchoolName);
       const savedAt = writeSnapshot(
         schoolId,
         waveOrders,
         locLookup,
         false,
         immovableList,
+        resolvedSchoolName,
       );
       setLastSyncedAt(savedAt || new Date().toISOString());
       setIsUsingCache(false);
@@ -358,6 +386,7 @@ export default function EvacuationTracker({
         setOrders(cached.orders);
         setLocationMap(cached.locationMap);
         setProtectInPlaceAssets(cached.protectInPlaceAssets || []);
+        if (cached.schoolName) setSchoolName(cached.schoolName);
         setLastSyncedAt(cached.cachedAt);
         setIsOfflineDraft(Boolean(cached.isOfflineDraft));
         setIsUsingCache(true);
@@ -425,6 +454,9 @@ export default function EvacuationTracker({
           setProtectInPlaceAssets((prev) =>
             prev.length > 0 ? prev : cached.protectInPlaceAssets || [],
           );
+          if (cached.schoolName) {
+            setSchoolName((prev) => prev || cached.schoolName);
+          }
           setLastSyncedAt((prev) => prev || cached.cachedAt);
           setIsOfflineDraft(Boolean(cached.isOfflineDraft));
         }
@@ -442,12 +474,16 @@ export default function EvacuationTracker({
           orders: waveOrders,
           locationMap: locLookup,
           protectInPlaceAssets: immovableList,
+          schoolName: loadedSchoolName,
         } = await loadEvacuationOrdersData(schoolId);
         if (ignore) return;
+        const resolvedSchoolName =
+          loadedSchoolName || cached?.schoolName || "";
 
         const currentCached = readSnapshot(schoolId);
         if (currentCached?.isOfflineDraft && waveOrders.length === 0) {
           setProtectInPlaceAssets(immovableList);
+          if (resolvedSchoolName) setSchoolName(resolvedSchoolName);
           setIsOfflineDraft(true);
           setIsUsingCache(true);
           setIsOnline(true);
@@ -460,12 +496,14 @@ export default function EvacuationTracker({
         setLocationMap(locLookup);
         setOrders(waveOrders);
         setProtectInPlaceAssets(immovableList);
+        if (resolvedSchoolName) setSchoolName(resolvedSchoolName);
         const savedAt = writeSnapshot(
           schoolId,
           waveOrders,
           locLookup,
           false,
           immovableList,
+          resolvedSchoolName,
         );
         setLastSyncedAt(savedAt || new Date().toISOString());
         setIsUsingCache(false);
@@ -480,6 +518,7 @@ export default function EvacuationTracker({
           setOrders(fallback.orders);
           setLocationMap(fallback.locationMap);
           setProtectInPlaceAssets(fallback.protectInPlaceAssets || []);
+          if (fallback.schoolName) setSchoolName(fallback.schoolName);
           setLastSyncedAt(fallback.cachedAt);
           setIsOfflineDraft(Boolean(fallback.isOfflineDraft));
           setIsUsingCache(true);
@@ -553,6 +592,7 @@ export default function EvacuationTracker({
         locationMap,
         isOfflineDraft,
         protectInPlaceAssets,
+        schoolName,
       );
       return updated;
     };
@@ -674,7 +714,9 @@ export default function EvacuationTracker({
         orders: serverOrders,
         locationMap: locLookup,
         protectInPlaceAssets: immovableList,
+        schoolName: loadedSchoolName,
       } = await loadEvacuationOrdersData(schoolId);
+      const resolvedSchoolName = loadedSchoolName || schoolName || "";
 
       // 4. Re-apply preserved statuses to matching asset_ids
       let mergedOrders = serverOrders;
@@ -725,12 +767,14 @@ export default function EvacuationTracker({
       setLocationMap(locLookup);
       setOrders(mergedOrders);
       setProtectInPlaceAssets(immovableList);
+      if (resolvedSchoolName) setSchoolName(resolvedSchoolName);
       const savedAt = writeSnapshot(
         schoolId,
         mergedOrders,
         locLookup,
         false,
         immovableList,
+        resolvedSchoolName,
       );
       setLastSyncedAt(savedAt || new Date().toISOString());
       setIsUsingCache(false);
@@ -790,10 +834,10 @@ export default function EvacuationTracker({
     });
 
     exportEvacuationPdf({
-      schoolName: "SK Rantau Panjang",
+      schoolName: schoolName || "School Evacuation Plan",
       allTasks: mappedTasks,
     });
-  }, [orders, locationMap]);
+  }, [orders, locationMap, schoolName]);
 
   if (loading && orders.length === 0 && protectInPlaceAssets.length === 0) {
     return (

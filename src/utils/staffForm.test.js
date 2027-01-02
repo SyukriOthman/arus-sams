@@ -22,9 +22,9 @@ test("an empty form names every field", () => {
   assert.deepEqual(fields(empty).sort(), ["email", "fullName", "icNumber", "password", "phoneNo", "schoolId"]);
 });
 
-test("the password must have 6 to 15 characters", () => {
-  assert.deepEqual(fields({ password: "12345" }), ["password"]);
-  assert.deepEqual(fields({ password: "123456" }), []);
+test("the password must have 8 to 15 characters", () => {
+  assert.deepEqual(fields({ password: "1234567" }), ["password"]);
+  assert.deepEqual(fields({ password: "12345678" }), []);
   assert.deepEqual(fields({ password: "1".repeat(15) }), []);
   assert.deepEqual(fields({ password: "1".repeat(16) }), ["password"]);
 });

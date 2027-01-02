@@ -457,14 +457,25 @@ export async function notifyHeadmastersForPendingAlert(
         .maybeSingle(),
       supabaseAdmin
         .from("staff")
-        .select("id, full_name, telegram_chat_id")
+        .select("id, full_name")
         .eq("school_id", alert.school_id)
-        .in("role", ["headmaster", "asset_teacher"])
-        .not("telegram_chat_id", "is", null),
+        .in("role", ["headmaster", "asset_teacher"]),
       loadNotificationTemplate(supabaseAdmin, ["flood_pending_headmaster"]),
     ]);
 
   if (hmError) throw hmError;
+  const hmIds = (headmasters ?? []).map((hm: any) => hm.id).filter(Boolean);
+  if (hmIds.length === 0) {
+    return { notifiedCount: 0, failedCount: 0 };
+  }
+
+  const { data: hmTelegramRows, error: tgError } = await supabaseAdmin
+    .from("staff_telegram")
+    .select("staff_id, telegram_chat_id")
+    .in("staff_id", hmIds)
+    .not("telegram_chat_id", "is", null);
+
+  if (tgError) throw tgError;
 
   const text = renderNotificationTemplate(template.message_body, {
     tier: String(alert.tier ?? "alert"),
@@ -482,7 +493,7 @@ export async function notifyHeadmastersForPendingAlert(
   let notifiedCount = 0;
   let failedCount = 0;
 
-  for (const hm of headmasters ?? []) {
+  for (const hm of hmTelegramRows ?? []) {
     const result = await sendTelegramMarkdown(
       botToken,
       hm.telegram_chat_id,
@@ -623,7 +634,7 @@ export async function broadcastAlertToOptedInStaff(params: {
   const { supabaseAdmin, botToken, alert, note } = params;
   const normalizedTier = String(alert.tier ?? "alert").toLowerCase().trim();
 
-  const [{ data: schoolRow }, { data: recipients, error: recipientsError }, template] =
+  const [{ data: schoolRow }, { data: staffRows, error: staffError }, template] =
     await Promise.all([
       supabaseAdmin
         .from("schools")
@@ -632,17 +643,28 @@ export async function broadcastAlertToOptedInStaff(params: {
         .maybeSingle(),
       supabaseAdmin
         .from("staff")
-        .select("id, full_name, telegram_chat_id")
-        .eq("school_id", alert.school_id)
-        .eq("alert_opt_in", true)
-        .not("telegram_chat_id", "is", null),
+        .select("id, full_name")
+        .eq("school_id", alert.school_id),
       loadNotificationTemplate(supabaseAdmin, [
         `flood_${normalizedTier}`,
         normalizedTier,
       ]),
     ]);
 
-  if (recipientsError) throw recipientsError;
+  if (staffError) throw staffError;
+  const staffIds = (staffRows ?? []).map((row: any) => row.id).filter(Boolean);
+  let recipients: Array<{ staff_id: string; telegram_chat_id: string }> = [];
+  if (staffIds.length > 0) {
+    const { data: tgRows, error: recipientsError } = await supabaseAdmin
+      .from("staff_telegram")
+      .select("staff_id, telegram_chat_id")
+      .in("staff_id", staffIds)
+      .eq("alert_opt_in", true)
+      .not("telegram_chat_id", "is", null);
+
+    if (recipientsError) throw recipientsError;
+    recipients = tgRows ?? [];
+  }
 
   const text = renderNotificationTemplate(template.message_body, {
     tier: normalizedTier,
@@ -658,7 +680,7 @@ export async function broadcastAlertToOptedInStaff(params: {
   let sentCount = 0;
   let failedCount = 0;
 
-  for (const recipient of recipients ?? []) {
+  for (const recipient of recipients) {
     // Teacher broadcast messages deliberately omit inline verification buttons.
     const { status: deliveryStatus, errorMessage } = await sendTelegramMarkdown(
       botToken,
@@ -677,7 +699,7 @@ export async function broadcastAlertToOptedInStaff(params: {
         .from("alert_deliveries")
         .insert({
           alert_id: alert.id,
-          staff_id: recipient.id,
+          staff_id: recipient.staff_id,
           telegram_chat_id: recipient.telegram_chat_id,
           status: deliveryStatus,
           error_message: errorMessage,
@@ -689,7 +711,7 @@ export async function broadcastAlertToOptedInStaff(params: {
       ) {
         await supabaseAdmin.from("alert_deliveries").insert({
           alert_id: alert.id,
-          staff_id: recipient.id,
+          staff_id: recipient.staff_id,
           status: deliveryStatus,
           error_message: errorMessage,
         });
