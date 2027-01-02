@@ -16,6 +16,7 @@ export const isAuditRequested = (s?: string | null) => s === 'Audit Requested';
 export const isDisposalRequested = (s?: string | null) => s === 'Disposal Requested';
 /** Approved by the Ministry; the Headmaster still has to dispose of it (on the web for now). */
 export const isDisposalApproved = (s?: string | null) => s === 'Disposal Approved';
+export const isDisposalRejected = (s?: string | null) => s === 'Disposal Rejected';
 /** In the disposal process: waiting for the Ministry, or approved but not disposed of yet. */
 export const isDisposalOpen = (s?: string | null) => isDisposalRequested(s) || isDisposalApproved(s);
 export const isPending = (s?: string | null) => isAuditRequested(s) || isDisposalRequested(s);
@@ -54,7 +55,7 @@ export function statusVariant(status?: string | null): BadgeVariant {
   if (isOperational(status) || isDisposalApproved(status)) return 'success';
   if (isPending(status)) return 'brand';
   if (isInRepair(status)) return 'warning';
-  if (isWrittenOff(status)) return 'danger';
+  if (isWrittenOff(status) || isDisposalRejected(status)) return 'danger';
   return 'neutral';
 }
 

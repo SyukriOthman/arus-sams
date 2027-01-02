@@ -37,6 +37,7 @@ export type AssetStatus =
   | 'Audit Requested'
   | 'Disposal Requested'
   | 'Disposal Approved'
+  | 'Disposal Rejected'
   | 'Under Maintenance'
   | 'Broken'
   | 'Lost'

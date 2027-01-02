@@ -24,7 +24,7 @@ test('Asset Teachers keep Return to Home Room and Generate QR', () => {
 
 test('an asset already in the disposal process, disposed or lost cannot be requested', () => {
   for (const s of ['Disposal Requested', 'Disposal Approved', 'Disposed', 'Lost']) assert.equal(isEligibleForDisposal(s), false, s);
-  for (const s of ['Active', 'Audit Requested', 'Under Maintenance', 'Broken', null]) assert.equal(isEligibleForDisposal(s), true, String(s));
+  for (const s of ['Active', 'Audit Requested', 'Disposal Rejected', 'Under Maintenance', 'Broken', null]) assert.equal(isEligibleForDisposal(s), true, String(s));
 });
 
 test('requested and approved assets are both open disposals (tab and Disposal Req count)', () => {
@@ -56,6 +56,7 @@ test('Disposed and Lost are separate tabs, like the web', () => {
 test('status badges match the web', () => {
   assert.equal(statusVariant('Disposal Approved'), 'success');
   assert.equal(statusVariant('Disposal Requested'), 'brand');
+  assert.equal(statusVariant('Disposal Rejected'), 'danger');
   assert.equal(statusVariant('Disposed'), 'danger');
 });
 

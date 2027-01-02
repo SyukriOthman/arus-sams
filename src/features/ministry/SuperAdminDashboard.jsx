@@ -239,7 +239,7 @@ export default function SuperAdminDashboard() {
         const { error } = await supabase
           .from("assets")
           .update({
-            status: "Active",
+            status: "Disposal Rejected",
             disposal_approved_by: null,
             disposal_approved_at: null,
             disposal_remarks: `Rejected: ${trimmedRemarks}`,

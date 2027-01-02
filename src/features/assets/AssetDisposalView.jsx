@@ -7,6 +7,7 @@ import Badge from "../../components/ui/Badge";
 import {
   ArchiveBoxXMarkIcon,
   ArrowPathIcon,
+  ArrowUturnLeftIcon,
   CheckCircleIcon,
   ClockIcon,
   ExclamationTriangleIcon,
@@ -170,6 +171,7 @@ export default function AssetDisposalView({
   const [evidencePreviewUrl, setEvidencePreviewUrl] = useState("");
   const [requestError, setRequestError] = useState("");
   const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [returningAssetId, setReturningAssetId] = useState(null);
 
   const isHeadmaster = userRole === "headmaster";
 
@@ -437,6 +439,44 @@ export default function AssetDisposalView({
       setRequestError(err.message || "Failed to resubmit disposal request.");
     } finally {
       setSubmittingRequest(false);
+    }
+  };
+
+  const handleReturnToOperational = async (asset) => {
+    if (!asset || !isHeadmaster || returningAssetId) return;
+
+    const name = asset.asset_name || asset.asset_id;
+    const confirmed = window.confirm(
+      `Return "${name}" to Operational status and clear its disposal request details?`,
+    );
+    if (!confirmed) return;
+
+    setReturningAssetId(asset.asset_id);
+    try {
+      const { error } = await supabase
+        .from("assets")
+        .update({
+          status: "Active",
+          disposal_requested_by: null,
+          disposal_requested_at: null,
+          disposal_approved_by: null,
+          disposal_approved_at: null,
+          disposal_evidence_url: null,
+          disposal_remarks: null,
+        })
+        .eq("asset_id", asset.asset_id);
+
+      if (error) throw error;
+
+      showToast(`${name} returned to Operational status.`);
+      await refreshData();
+      if (onDisposalsChanged) onDisposalsChanged();
+    } catch (err) {
+      window.alert(
+        err.message || "Failed to return asset to Operational status.",
+      );
+    } finally {
+      setReturningAssetId(null);
     }
   };
 
@@ -877,14 +917,32 @@ export default function AssetDisposalView({
                       style={CELL_UNLOCK}
                     >
                       {isHeadmaster ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openRequestAgainModal(asset)}
-                        >
-                          <PaperAirplaneIcon className="w-4 h-4 shrink-0" />
-                          <span>Request Again</span>
-                        </Button>
+                        <div className="flex flex-col items-end gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={returningAssetId === asset.asset_id}
+                            onClick={() => openRequestAgainModal(asset)}
+                          >
+                            <PaperAirplaneIcon className="w-4 h-4 shrink-0" />
+                            <span>Request Again</span>
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={returningAssetId === asset.asset_id}
+                            onClick={() =>
+                              void handleReturnToOperational(asset)
+                            }
+                          >
+                            <ArrowUturnLeftIcon className="w-4 h-4 shrink-0" />
+                            <span>
+                              {returningAssetId === asset.asset_id
+                                ? "Returning..."
+                                : "Return to Operational"}
+                            </span>
+                          </Button>
+                        </div>
                       ) : (
                         <span className="text-xs text-slate-500 italic">
                           Headmaster only
