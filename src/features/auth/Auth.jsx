@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../../supabaseClient";
+import { fetchMyTelegramOnboardingStatus } from "../../hooks/useArusAuth";
 import AuthLayout from "../../components/layout/AuthLayout";
 import Input from "../../components/ui/Input";
 import {
@@ -37,22 +38,24 @@ export default function Auth({ onDemoLogin, navigate }) {
     if (authData.user) {
       const { data: staffData, error: staffError } = await supabase
         .from("staff")
-        .select(
-          "id, role, full_name, school_id, email, must_change_password, telegram_chat_id, telegram_link_token, alert_opt_in, otp_sent_at"
-        )
+        .select("id, role, full_name, school_id, email, must_change_password")
         .eq("id", authData.user.id)
         .single();
 
-      setLoading(false);
-
       if (staffError) {
+        setLoading(false);
         alert(
           "Login successful, but failed to fetch staff profile: " +
             staffError.message
         );
       } else if (staffData) {
-        onDemoLogin(staffData);
+        const tgStatus = staffData.must_change_password
+          ? await fetchMyTelegramOnboardingStatus()
+          : null;
+        setLoading(false);
+        onDemoLogin({ ...staffData, ...(tgStatus || {}) });
       } else {
+        setLoading(false);
         alert("Login successful, but no matching staff profile found.");
       }
     }

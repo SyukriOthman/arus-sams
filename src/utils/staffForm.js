@@ -1,7 +1,7 @@
 // Rules for a new staff account, shared by the Headmaster's form and the Ministry's form.
 // Test: node --test src/utils/staffForm.test.js
 
-export const PASSWORD_MIN = 6;
+export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 15;
 export const PASSWORD_HINT = `${PASSWORD_MIN} to ${PASSWORD_MAX} characters`;
 

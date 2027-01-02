@@ -44,21 +44,21 @@ Deno.serve(async (req) => {
     });
   }
 
-  const { data: staffRow, error: staffErr } = await admin
-    .from("staff")
-    .select("id, telegram_chat_id, otp_sent_at")
-    .eq("id", userData.user.id)
+  const { data: tgRow, error: tgErr } = await admin
+    .from("staff_telegram")
+    .select("staff_id, telegram_chat_id, otp_sent_at")
+    .eq("staff_id", userData.user.id)
     .maybeSingle();
 
-  if (staffErr || !staffRow?.telegram_chat_id) {
+  if (tgErr || !tgRow?.telegram_chat_id) {
     return new Response(
       JSON.stringify({ error: "Telegram is not linked yet. Scan the QR code first." }),
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 
-  if (staffRow.otp_sent_at) {
-    const elapsedMs = Date.now() - new Date(staffRow.otp_sent_at).getTime();
+  if (tgRow.otp_sent_at) {
+    const elapsedMs = Date.now() - new Date(tgRow.otp_sent_at).getTime();
     if (elapsedMs < 60_000) {
       const waitSec = Math.ceil((60_000 - elapsedMs) / 1000);
       return new Response(
@@ -73,13 +73,14 @@ Deno.serve(async (req) => {
   const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
 
   const { error: updateErr } = await admin
-    .from("staff")
+    .from("staff_telegram")
     .update({
       otp_code: otpCode,
       otp_expires_at: expiresAt,
       otp_sent_at: now.toISOString(),
+      updated_at: now.toISOString(),
     })
-    .eq("id", staffRow.id);
+    .eq("staff_id", tgRow.staff_id);
 
   if (updateErr) {
     return new Response(
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      chat_id: staffRow.telegram_chat_id,
+      chat_id: tgRow.telegram_chat_id,
       text: `*Arus-SAMS New Verification Code*\n\nYour new 6-digit code is:\n\`${otpCode}\`\n\nExpires in *15 minutes*.`,
       parse_mode: "Markdown",
     }),

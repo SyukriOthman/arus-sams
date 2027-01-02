@@ -74,7 +74,6 @@ serve(async (req) => {
       ic_number: icNumber,
       school_id: schoolId,
       must_change_password: true,
-      telegram_link_token: crypto.randomUUID(),
     }
 
     // Only append these fields if the React form actually sent them
@@ -94,7 +93,27 @@ serve(async (req) => {
       )
     }
 
-    // 8. Send Success Response back to React
+    // 8. Provision private Telegram onboarding row in public.staff_telegram
+    const { error: telegramError } = await supabaseAdmin
+      .from('staff_telegram')
+      .upsert(
+        {
+          staff_id: newUserId,
+          telegram_link_token: crypto.randomUUID(),
+          alert_opt_in: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'staff_id' }
+      )
+
+    if (telegramError) {
+      return new Response(
+        JSON.stringify({ error: `Staff profile updated, but Telegram onboarding init failed: ${telegramError.message}` }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      )
+    }
+
+    // 9. Send Success Response back to React
     return new Response(
       JSON.stringify({ message: 'User provisioned successfully!' }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
