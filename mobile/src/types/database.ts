@@ -27,6 +27,7 @@ export type School = {
   latitude: number | null;
   longitude: number | null;
   contact_no: string | null;
+  logo_url?: string | null;
   branch_code?: string | null;
   last_qr_number?: number | null;
   sync_requested?: boolean | null;

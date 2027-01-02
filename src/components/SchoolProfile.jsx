@@ -1,8 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../supabaseClient";
 import {
+  ArrowUpTrayIcon,
   BuildingOfficeIcon,
   BuildingOffice2Icon,
+  CameraIcon,
+  CheckIcon,
+  ExclamationTriangleIcon,
   PencilSquareIcon,
   MapPinIcon,
   PhoneIcon,
@@ -14,6 +18,12 @@ import {
   ArrowRightIcon,
   ShieldExclamationIcon,
 } from "@heroicons/react/24/outline";
+import {
+  SCHOOL_LOGO_BUCKET,
+  validateSchoolLogoFile,
+  buildSchoolLogoPath,
+  extractSchoolLogoStoragePath,
+} from "../utils/schoolLogo";
 import Card from "./ui/Card";
 import Button from "./ui/Button";
 import Badge from "./ui/Badge";
@@ -51,6 +61,7 @@ const EMPTY_SCHOOL = {
   latitude: "",
   longitude: "",
   contact_no: "",
+  logo_url: "",
 };
 
 const EMPTY_OVERVIEW = {
@@ -133,13 +144,31 @@ const SchoolProfile = ({ school_id, userRole, navigate }) => {
   const [loading, setLoading] = useState(Boolean(school_id));
   const [isEditing, setIsEditing] = useState(false);
 
+  // Headmaster-only school logo upload state
+  const [isEditingLogo, setIsEditingLogo] = useState(false);
+  const [logoFile, setLogoFile] = useState(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState("");
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState(null);
+  const [logoNotice, setLogoNotice] = useState(null);
+  const [logoLoadError, setLogoLoadError] = useState(false);
+
   const normalizedRole = (userRole || "").toLowerCase().trim();
   const canEdit =
     normalizedRole === "superadmin" || normalizedRole === "headmaster";
+  const canUploadLogo = normalizedRole === "headmaster" && Boolean(school_id);
   const canViewAssetsByLocation =
     normalizedRole === "superadmin" ||
     normalizedRole === "headmaster" ||
     normalizedRole === "asset_teacher";
+
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) {
+        URL.revokeObjectURL(logoPreviewUrl);
+      }
+    };
+  }, [logoPreviewUrl]);
 
   const fetchSchoolData = useCallback(async () => {
     if (!school_id) return;
@@ -167,7 +196,9 @@ const SchoolProfile = ({ school_id, userRole, navigate }) => {
         latitude: data.latitude ?? "",
         longitude: data.longitude ?? "",
         contact_no: data.contact_no || "",
+        logo_url: data.logo_url || "",
       });
+      setLogoLoadError(false);
     }
   }, [school_id]);
 
@@ -203,7 +234,9 @@ const SchoolProfile = ({ school_id, userRole, navigate }) => {
           latitude: data.latitude ?? "",
           longitude: data.longitude ?? "",
           contact_no: data.contact_no || "",
+          logo_url: data.logo_url || "",
         });
+        setLogoLoadError(false);
       }
 
       setOverview(overviewData);
@@ -230,6 +263,110 @@ const SchoolProfile = ({ school_id, userRole, navigate }) => {
   const handleCancelEdit = async () => {
     setIsEditing(false);
     await fetchSchoolData();
+  };
+
+  const resetLogoEditor = () => {
+    if (logoPreviewUrl) {
+      URL.revokeObjectURL(logoPreviewUrl);
+    }
+    setIsEditingLogo(false);
+    setLogoFile(null);
+    setLogoPreviewUrl("");
+    setLogoError(null);
+  };
+
+  const handleLogoFileChange = (e) => {
+    const selected = e.target.files?.[0] || null;
+    setLogoNotice(null);
+
+    if (logoPreviewUrl) {
+      URL.revokeObjectURL(logoPreviewUrl);
+      setLogoPreviewUrl("");
+    }
+
+    if (!selected) {
+      setLogoFile(null);
+      setLogoError(null);
+      return;
+    }
+
+    const validation = validateSchoolLogoFile(selected);
+    if (!validation.ok) {
+      setLogoFile(null);
+      setLogoError(validation.error);
+      return;
+    }
+
+    setLogoError(null);
+    setLogoFile(selected);
+    setLogoPreviewUrl(URL.createObjectURL(selected));
+  };
+
+  const handleUploadLogo = async (e) => {
+    e.preventDefault();
+    if (!canUploadLogo) return;
+
+    setLogoNotice(null);
+    const validation = validateSchoolLogoFile(logoFile);
+    if (!validation.ok) {
+      setLogoError(validation.error);
+      return;
+    }
+
+    setIsUploadingLogo(true);
+    setLogoError(null);
+
+    const previousPath = extractSchoolLogoStoragePath(school.logo_url);
+
+    try {
+      const filePath = buildSchoolLogoPath(school_id, logoFile.name);
+
+      const { error: uploadError } = await supabase.storage
+        .from(SCHOOL_LOGO_BUCKET)
+        .upload(filePath, logoFile, {
+          contentType: logoFile.type,
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+      if (uploadError) {
+        throw new Error(`Image upload failed: ${uploadError.message}`);
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from(SCHOOL_LOGO_BUCKET)
+        .getPublicUrl(filePath);
+      const nextLogoUrl = publicUrlData.publicUrl;
+
+      const { error: updateError } = await supabase
+        .from("schools")
+        .update({ logo_url: nextLogoUrl })
+        .eq("school_id", school_id);
+
+      if (updateError) {
+        await supabase.storage
+          .from(SCHOOL_LOGO_BUCKET)
+          .remove([filePath])
+          .catch(() => {});
+        throw new Error(`Failed to save school logo: ${updateError.message}`);
+      }
+
+      setSchool((prev) => ({ ...prev, logo_url: nextLogoUrl }));
+      setLogoLoadError(false);
+      resetLogoEditor();
+      setLogoNotice("School logo updated.");
+
+      if (previousPath && previousPath !== filePath) {
+        await supabase.storage
+          .from(SCHOOL_LOGO_BUCKET)
+          .remove([previousPath])
+          .catch(() => {});
+      }
+    } catch (err) {
+      setLogoError(err.message || "Could not update school logo.");
+    } finally {
+      setIsUploadingLogo(false);
+    }
   };
 
   const handleUpdate = async (e) => {
@@ -297,9 +434,102 @@ const SchoolProfile = ({ school_id, userRole, navigate }) => {
         {/* Left Column: School Identity */}
         <div className="lg:col-span-1">
           <Card className="p-8 text-center h-full flex flex-col justify-center items-center overflow-hidden border-slate-200 border-t-4 border-t-teal-600">
-            <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-teal-50 mb-6 shrink-0">
-              <BuildingOfficeIcon className="w-10 h-10 text-teal-600" />
+            <div className="relative mb-5 shrink-0">
+              {logoPreviewUrl || (school.logo_url && !logoLoadError) ? (
+                <img
+                  src={logoPreviewUrl || school.logo_url}
+                  alt={`${school.school_name || "School"} logo`}
+                  onError={() => {
+                    if (!logoPreviewUrl) setLogoLoadError(true);
+                  }}
+                  className="w-24 h-24 rounded-full object-cover border-4 border-slate-100 bg-white shadow-sm"
+                />
+              ) : (
+                <div className="inline-flex items-center justify-center w-24 h-24 rounded-full bg-teal-50 border-4 border-slate-100 shadow-sm">
+                  <BuildingOfficeIcon className="w-10 h-10 text-teal-600" />
+                </div>
+              )}
+
+              {canUploadLogo && !isEditingLogo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoNotice(null);
+                    setLogoError(null);
+                    setIsEditingLogo(true);
+                  }}
+                  title="Change school logo"
+                  aria-label="Change school logo"
+                  className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-white text-slate-600 hover:bg-teal-50 hover:text-teal-700 border border-slate-200 ring-2 ring-white shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                  <CameraIcon className="w-4 h-4 shrink-0" />
+                </button>
+              )}
             </div>
+
+            {logoNotice && (
+              <div className="w-full mb-4 flex items-center justify-center gap-1.5 p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-xs font-medium">
+                <CheckIcon className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{logoNotice}</span>
+              </div>
+            )}
+
+            {logoError && !isEditingLogo && (
+              <div className="w-full mb-4 flex items-center justify-center gap-1.5 p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-medium">
+                <ExclamationTriangleIcon className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{logoError}</span>
+              </div>
+            )}
+
+            {canUploadLogo && isEditingLogo && (
+              <form
+                onSubmit={handleUploadLogo}
+                className="w-full mb-5 p-4 bg-slate-50 border border-slate-200 rounded-lg text-left space-y-3"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Update School Logo
+                </p>
+                <input
+                  type="file"
+                  accept="image/png, image/jpeg, image/webp"
+                  onChange={handleLogoFileChange}
+                  disabled={isUploadingLogo}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 border border-slate-300 p-1.5 rounded bg-white disabled:opacity-50"
+                />
+                <p className="text-[11px] text-slate-500">
+                  PNG, JPG, or WebP · Max 2 MB
+                </p>
+                {logoError && (
+                  <div className="flex items-start gap-1.5 p-2 bg-red-50 border border-red-200 rounded-md text-red-700 text-xs">
+                    <ExclamationTriangleIcon className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                    <span>{logoError}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="cancel"
+                    size="sm"
+                    className="flex-1"
+                    disabled={isUploadingLogo}
+                    onClick={resetLogoEditor}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    className="flex-1"
+                    disabled={isUploadingLogo || !logoFile}
+                  >
+                    <ArrowUpTrayIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isUploadingLogo ? "Uploading..." : "Save Logo"}</span>
+                  </Button>
+                </div>
+              </form>
+            )}
+
             <h2 className="text-2xl font-bold text-slate-900 mb-2">
               {school.school_name || "School Name"}
             </h2>

@@ -3,11 +3,11 @@ import { supabase } from "../../supabaseClient";
 import Card from "../../components/ui/Card";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
+import PageHeader from "../../components/ui/PageHeader";
 import { exportEvacuationPdf } from "../../utils/exportEvacuationPdf";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
-  ArrowRightIcon,
   CheckCircleIcon,
   ClockIcon,
   ExclamationTriangleIcon,
@@ -19,6 +19,15 @@ import {
 } from "@heroicons/react/24/outline";
 
 const COMMAND_ROLES = ["headmaster", "asset_teacher", "superadmin"];
+const EVACUATION_TABLE_COLS = [
+  "w-[7%]",
+  "w-[20%]",
+  "w-[11%]",
+  "w-[15%]",
+  "w-[15%]",
+  "w-[14%]",
+  "w-[18%]",
+];
 
 function getCacheKey(schoolId) {
   return `arus_sams_evacuation_cache_${schoolId}`;
@@ -869,14 +878,14 @@ export default function EvacuationTracker({
       : 100;
 
   return (
-    <div className="mt-8">
+    <div className="fade-in space-y-6">
       {/* Header & Admin Stand-Down Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-xl font-bold text-slate-800">
-              Live Evacuation Task Board
-            </h3>
+      <PageHeader
+        className="mb-0"
+        title="Live Evacuation Task Board"
+        subtitle="Claim assets as you move them so staff can coordinate across rooms in real time."
+        badge={
+          <>
             {remainingActiveCount > 0 ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-red-100 text-red-700 px-2.5 py-0.5 rounded-full">
                 <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
@@ -895,55 +904,55 @@ export default function EvacuationTracker({
             {isOfflineDraft ? (
               <Badge variant="warning">Local Draft</Badge>
             ) : null}
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Claim assets as you move them so staff can coordinate across rooms
-            in real time.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {canCommandEvacuation && isOnline && isOfflineDraft && (
-            <Button
-              variant="primary"
-              onClick={handleReconcileWithServer}
-              disabled={isReconciling}
-            >
-              <ArrowPathIcon
-                className={`w-4 h-4 ${isReconciling ? "animate-spin" : ""}`}
-              />
-              {isReconciling ? "Reconnecting..." : "Reconnect to Server"}
-            </Button>
-          )}
-
-          {canCommandEvacuation &&
-            remainingActiveCount > 0 &&
-            !confirmStandDown && (
+          </>
+        }
+        actions={
+          <>
+            {canCommandEvacuation && isOnline && isOfflineDraft && (
               <Button
-                variant="danger"
-                onClick={() => setConfirmStandDown(true)}
-                disabled={!isOnline}
+                variant="primary"
+                className="px-3.5 py-2 text-sm"
+                onClick={handleReconcileWithServer}
+                disabled={isReconciling}
               >
-                <ExclamationTriangleIcon className="w-4 h-4" />
-                End Evacuation
+                <ArrowPathIcon
+                  className={`w-4 h-4 ${isReconciling ? "animate-spin" : ""}`}
+                />
+                {isReconciling ? "Reconnecting..." : "Reconnect to Server"}
               </Button>
             )}
 
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleDownloadPdf}
-            disabled={orders.length === 0}
-          >
-            <ArrowDownTrayIcon className="w-4 h-4" />
-            Download PDF
-          </Button>
-        </div>
-      </div>
+            {canCommandEvacuation &&
+              remainingActiveCount > 0 &&
+              !confirmStandDown && (
+                <Button
+                  variant="danger"
+                  className="px-3.5 py-2 text-sm"
+                  onClick={() => setConfirmStandDown(true)}
+                  disabled={!isOnline}
+                >
+                  <ExclamationTriangleIcon className="w-4 h-4" />
+                  End Evacuation
+                </Button>
+              )}
+
+            <Button
+              type="button"
+              variant="secondary"
+              className="px-3.5 py-2 text-sm"
+              onClick={handleDownloadPdf}
+              disabled={orders.length === 0}
+            >
+              <ArrowDownTrayIcon className="w-4 h-4" />
+              Download PDF
+            </Button>
+          </>
+        }
+      />
 
       {/* Offline Fallback Banner */}
       {(!isOnline || isUsingCache || pendingQueueCount > 0) && (
-        <div className="mb-4 p-3.5 bg-amber-50 border border-amber-300 text-amber-950 text-sm rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="px-5 py-3.5 sm:px-6 bg-amber-50 border border-amber-300 text-amber-950 text-sm rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="font-bold">Offline Mode:</span> Displaying cached
             evacuation snapshot
@@ -963,7 +972,7 @@ export default function EvacuationTracker({
 
       {/* Two-step confirmation banner for Headmaster / Asset Teacher Stand-Down */}
       {confirmStandDown && (
-        <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="px-5 py-3.5 sm:px-6 bg-red-50 border border-red-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-sm text-red-900">
             <span className="font-bold">Confirm Emergency Stand-Down?</span>{" "}
             This will cancel the remaining{" "}
@@ -992,15 +1001,15 @@ export default function EvacuationTracker({
 
       {/* Error Banner */}
       {actionError && (
-        <div className="mb-4 p-3 bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded-lg">
+        <div className="px-5 py-3.5 sm:px-6 bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded-lg">
           {actionError}
         </div>
       )}
 
       {orders.length > 0 && (
-        <Card className="p-0 overflow-hidden border-t-4 border-red-600 shadow-sm">
+        <Card className="p-0 overflow-hidden border-t-4 border-t-red-600 border-slate-200 shadow-sm">
           {/* Summary Metrics & Filter Bar */}
-          <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="px-5 py-4 sm:px-6 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex-1">
               <div className="flex items-center justify-between text-sm mb-1.5">
                 <span className="font-bold text-slate-800">
@@ -1054,7 +1063,7 @@ export default function EvacuationTracker({
           </div>
 
           {/* MCDA Ranking Justification Note */}
-          <div className="px-4 py-2.5 bg-teal-50/60 border-b border-teal-100 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-5 py-2.5 sm:px-6 bg-teal-50/60 border-b border-teal-100 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
             <span>
               <strong className="text-teal-800">
                 MCDA Priority Justification:
@@ -1070,25 +1079,33 @@ export default function EvacuationTracker({
 
           {/* Evacuation Routing Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[1060px] table-fixed text-left border-collapse">
+              <colgroup>
+                {EVACUATION_TABLE_COLS.map((widthClass, idx) => (
+                  <col key={idx} className={widthClass} />
+                ))}
+              </colgroup>
               <thead>
                 <tr className="bg-slate-100/80 border-b border-slate-200">
-                  <th className="p-4 text-xs font-bold text-slate-500 uppercase w-20">
+                  <th className="pl-5 pr-3 sm:pl-6 py-3.5 text-xs font-bold text-slate-500 uppercase">
                     Rank
                   </th>
-                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                  <th className="px-3 py-3.5 text-xs font-bold text-slate-500 uppercase">
                     Asset & Tag ID
                   </th>
-                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                  <th className="px-3 py-3.5 text-xs font-bold text-slate-500 uppercase">
                     MCDA Score
                   </th>
-                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
-                    Evacuation Route (From - To)
+                  <th className="px-3 py-3.5 text-xs font-bold text-slate-500 uppercase">
+                    From
                   </th>
-                  <th className="p-4 text-xs font-bold text-slate-500 uppercase">
+                  <th className="px-3 py-3.5 text-xs font-bold text-slate-500 uppercase">
+                    Destination
+                  </th>
+                  <th className="px-3 py-3.5 text-xs font-bold text-slate-500 uppercase">
                     Status & Handler
                   </th>
-                  <th className="p-4 text-xs font-bold text-slate-500 uppercase text-right">
+                  <th className="pl-3 pr-5 sm:pr-6 py-3.5 text-xs font-bold text-slate-500 uppercase text-right">
                     Action
                   </th>
                 </tr>
@@ -1097,8 +1114,8 @@ export default function EvacuationTracker({
                 {filteredOrders.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
-                      className="p-8 text-center text-sm text-slate-500"
+                      colSpan={7}
+                      className="px-5 py-8 sm:px-6 text-center text-sm text-slate-500"
                     >
                       No evacuation tasks match the current room or status
                       filter.
@@ -1131,7 +1148,7 @@ export default function EvacuationTracker({
                         }`}
                       >
                         {/* Col 1: Priority Rank */}
-                        <td className="p-4 align-top">
+                        <td className="pl-5 pr-3 sm:pl-6 py-3.5 align-top">
                           <span
                             className={`inline-flex items-center justify-center w-8 h-8 rounded-lg font-mono text-sm font-bold ${
                               isEvacuated || isCancelled
@@ -1146,12 +1163,12 @@ export default function EvacuationTracker({
                         </td>
 
                         {/* Col 2: Asset Name + Asset ID */}
-                        <td className="p-4 align-top">
+                        <td className="px-3 py-3.5 align-top">
                           <div className="font-bold text-slate-900">
                             {order.assets?.asset_name || "Unknown Asset"}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 mt-1">
-                            <span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">
+                            <span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200 break-all">
                               {order.asset_id}
                             </span>
                             {order.assets?.criticality_level >= 4 &&
@@ -1164,7 +1181,7 @@ export default function EvacuationTracker({
                         </td>
 
                         {/* Col 3: MCDA Score & Justification */}
-                        <td className="p-4 align-top">
+                        <td className="px-3 py-3.5 align-top">
                           <div className="font-mono text-sm font-bold text-teal-700">
                             {order.mcda_score != null
                               ? Number(order.mcda_score).toFixed(4)
@@ -1191,41 +1208,42 @@ export default function EvacuationTracker({
                           </div>
                         </td>
 
-                        {/* Col 4: From - To Spatial Route */}
-                        <td className="p-4 align-top">
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                            {/* Origin Room */}
-                            <div className="bg-red-50/70 border border-red-200/80 rounded-lg px-3 py-1.5">
-                              {origin.parentPath && (
-                                <div className="text-[11px] font-medium text-red-600/80">
-                                  {origin.parentPath}
-                                </div>
-                              )}
-                              <div className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                                <MapPinIcon className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                        {/* Col 4: Origin Room */}
+                        <td className="px-3 py-3.5 align-top">
+                          <div className="bg-red-50/70 border border-red-200/80 rounded-lg px-2.5 py-1.5">
+                            {origin.parentPath && (
+                              <div className="text-[11px] font-medium text-red-600/80">
+                                {origin.parentPath}
+                              </div>
+                            )}
+                            <div className="text-xs font-bold text-slate-800 flex items-center gap-1">
+                              <MapPinIcon className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                              <span className="min-w-0 break-words">
                                 {origin.roomName}
-                              </div>
-                            </div>
-
-                            <ArrowRightIcon className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
-
-                            {/* Destination Safe Zone */}
-                            <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-3 py-1.5">
-                              {destination.parentPath && (
-                                <div className="text-[11px] font-medium text-emerald-700/80">
-                                  {destination.parentPath}
-                                </div>
-                              )}
-                              <div className="text-xs font-bold text-emerald-900 flex items-center gap-1">
-                                <ShieldCheckIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                {destination.roomName}
-                              </div>
+                              </span>
                             </div>
                           </div>
                         </td>
 
-                        {/* Col 5: Status Badge + Staff Attribution */}
-                        <td className="p-4 align-top">
+                        {/* Col 5: Destination Safe Zone */}
+                        <td className="px-3 py-3.5 align-top">
+                          <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2.5 py-1.5">
+                            {destination.parentPath && (
+                              <div className="text-[11px] font-medium text-emerald-700/80">
+                                {destination.parentPath}
+                              </div>
+                            )}
+                            <div className="text-xs font-bold text-emerald-900 flex items-center gap-1">
+                              <ShieldCheckIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <span className="min-w-0 break-words">
+                                {destination.roomName}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Col 6: Status Badge + Staff Attribution */}
+                        <td className="px-3 py-3.5 align-top">
                           {isEvacuated ? (
                             <div>
                               <Badge variant="success" icon={CheckCircleIcon}>
@@ -1270,46 +1288,54 @@ export default function EvacuationTracker({
                           )}
                         </td>
 
-                        {/* Col 6: Interactive Task Buttons */}
-                        <td className="p-4 align-top text-right">
+                        {/* Col 7: Interactive Task Buttons */}
+                        <td className="pl-3 pr-5 sm:pr-6 py-3.5 align-top text-right">
                           {!isEvacuated && !isCancelled && (
-                            <div className="inline-flex flex-wrap justify-end gap-2">
-                              {!isInProgress ? (
-                                <Button
-                                  variant="secondary"
-                                  onClick={() =>
-                                    handleStatusChange(
-                                      order.order_id,
-                                      "in_progress",
-                                    )
-                                  }
-                                  disabled={isRowUpdating}
-                                >
-                                  <HandRaisedIcon className="w-4 h-4" />
-                                  Moving Now
-                                </Button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleStatusChange(order.order_id, "pending")
-                                  }
-                                  disabled={isRowUpdating}
-                                  className="text-xs text-slate-500 hover:text-slate-700 underline px-2 py-1"
-                                >
-                                  Release
-                                </button>
-                              )}
-
-                              <Button
-                                variant="primary"
+                            <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
                                 onClick={() =>
-                                  handleStatusChange(order.order_id, "evacuated")
+                                  handleStatusChange(
+                                    order.order_id,
+                                    isInProgress ? "pending" : "in_progress",
+                                  )
                                 }
                                 disabled={isRowUpdating}
+                                aria-pressed={isInProgress}
+                                title={
+                                  isInProgress
+                                    ? `Moving Now (${order.handled_by_name || staffDisplayName}) — click to release`
+                                    : "Moving Now — claim this asset"
+                                }
+                                aria-label={
+                                  isInProgress
+                                    ? `Release Moving Now claim for ${order.assets?.asset_name || order.asset_id}`
+                                    : `Claim ${order.assets?.asset_name || order.asset_id} as Moving Now`
+                                }
+                                className={`inline-flex items-center justify-center h-9 w-9 rounded-md border transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 ${
+                                  isInProgress
+                                    ? "bg-amber-100 border-amber-400 text-amber-800 hover:bg-amber-200/80 shadow-xs"
+                                    : "bg-white border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-400"
+                                }`}
                               >
-                                <CheckCircleIcon className="w-4 h-4" />
-                                {isRowUpdating ? "Saving..." : "Mark Evacuated"}
+                                <HandRaisedIcon className="w-4 h-4" />
+                              </button>
+
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() =>
+                                  handleStatusChange(
+                                    order.order_id,
+                                    "evacuated",
+                                  )
+                                }
+                                disabled={isRowUpdating}
+                                className="h-9 px-3 whitespace-nowrap shrink-0"
+                              >
+                                <CheckCircleIcon className="w-4 h-4 shrink-0" />
+                                {isRowUpdating ? "Saving..." : "Evacuated"}
                               </Button>
                             </div>
                           )}
@@ -1326,8 +1352,8 @@ export default function EvacuationTracker({
 
       {/* Protect-in-Place Section for Immovable Assets */}
       {protectInPlaceAssets.length > 0 && (
-        <Card className="mt-6 p-0 overflow-hidden border-t-4 border-amber-500 shadow-sm">
-          <div className="p-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
+        <Card className="p-0 overflow-hidden border-t-4 border-t-amber-500 border-slate-200 shadow-sm">
+          <div className="px-5 py-4 sm:px-6 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
             <div>
               <h4 className="text-base font-bold text-slate-800">
                 Protect-in-Place Assets ({protectInPlaceAssets.length})
@@ -1348,7 +1374,7 @@ export default function EvacuationTracker({
               return (
                 <div
                   key={item.asset_id}
-                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="px-5 py-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div>
                     <div className="font-semibold text-slate-900 text-sm">

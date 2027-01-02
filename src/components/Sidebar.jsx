@@ -18,13 +18,7 @@ import {
   SignalIcon,
 } from "@heroicons/react/24/outline";
 
-const NAV_ITEMS = [
-  {
-    id: "super-dashboard",
-    label: "Ministry Portal",
-    icon: ShieldCheckIcon,
-    allowedRoles: ["superadmin"],
-  },
+const PINNED_NAV_ITEMS = [
   {
     id: "evacuation-orders",
     label: "Evacuation Tasks",
@@ -33,78 +27,104 @@ const NAV_ITEMS = [
     requiresActiveEmergency: true,
   },
   {
-    id: "asset-master-list",
-    label: "Master Asset List",
-    icon: ArchiveBoxIcon,
-    allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+    id: "super-dashboard",
+    label: "Ministry Portal",
+    icon: ShieldCheckIcon,
+    allowedRoles: ["superadmin"],
   },
+];
+
+const NAV_GROUPS = [
   {
-    id: "flood-alerts",
-    label: "Flood Alerts",
-    icon: BellAlertIcon,
-    allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
-    requiresSchoolId: true,
-  },
-  {
-    id: "telemetry-stations",
-    label: "Telemetry Stations",
-    icon: SignalIcon,
-    allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
-  },
-  {
-    id: "assets-by-location",
-    label: "Assets by Location",
-    icon: BuildingOffice2Icon,
-    allowedRoles: ["headmaster", "asset_teacher"],
-  },
-  {
-    id: "asset-move-requests",
-    label: "Request Asset Move",
-    icon: ArrowsRightLeftIcon,
-    // A Standard Teacher asks the Asset Teacher in person.
-    allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
-  },
-  {
-    id: "asset-disposal",
-    label: "Asset Disposal",
-    icon: ArchiveBoxXMarkIcon,
-    allowedRoles: ["headmaster"],
-  },
-  {
-    id: "asset-registration",
-    label: "Asset Registration",
-    icon: PencilSquareIcon,
-    allowedRoles: ["headmaster", "asset_teacher"],
-  },
-  {
-    id: "locations",
-    label: "Location Manager",
-    icon: MapPinIcon,
-    allowedRoles: [
-      "superadmin",
-      "headmaster",
-      "asset_teacher",
-      "standard_teacher",
+    id: "assets",
+    label: "Assets",
+    items: [
+      {
+        id: "asset-master-list",
+        label: "Master Asset List",
+        icon: ArchiveBoxIcon,
+        allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+      },
+      {
+        id: "assets-by-location",
+        label: "Assets by Location",
+        icon: BuildingOffice2Icon,
+        allowedRoles: ["headmaster", "asset_teacher"],
+      },
+      {
+        id: "asset-registration",
+        label: "Asset Registration",
+        icon: PencilSquareIcon,
+        allowedRoles: ["headmaster", "asset_teacher"],
+      },
+      {
+        id: "asset-move-requests",
+        label: "Request Asset Move",
+        icon: ArrowsRightLeftIcon,
+        // A Standard Teacher asks the Asset Teacher in person.
+        allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
+      },
+      {
+        id: "asset-disposal",
+        label: "Asset Disposal",
+        icon: ArchiveBoxXMarkIcon,
+        allowedRoles: ["headmaster"],
+      },
+      {
+        id: "web-audit",
+        label: "Asset Audit",
+        icon: QrCodeIcon,
+        allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+      },
     ],
   },
   {
-    id: "web-audit",
-    label: "Asset Audit",
-    icon: QrCodeIcon,
-    allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+    id: "flood-monitoring",
+    label: "Flood Monitoring",
+    items: [
+      {
+        id: "flood-alerts",
+        label: "Flood Alerts",
+        icon: BellAlertIcon,
+        allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
+        requiresSchoolId: true,
+      },
+      {
+        id: "telemetry-stations",
+        label: "Telemetry Stations",
+        icon: SignalIcon,
+        allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+      },
+    ],
   },
   {
-    id: "school",
-    label: "School Profile",
-    icon: BuildingOfficeIcon,
-    allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
-  },
-  {
-    id: "admin-management",
-    label: "Manage School Staff",
-    icon: UsersIcon,
-    allowedRoles: ["headmaster"],
-    hasDivider: true,
+    id: "school-admin",
+    label: "School Admin",
+    items: [
+      {
+        id: "locations",
+        label: "Location Manager",
+        icon: MapPinIcon,
+        allowedRoles: [
+          "superadmin",
+          "headmaster",
+          "asset_teacher",
+          "standard_teacher",
+        ],
+      },
+      {
+        id: "school",
+        label: "School Profile",
+        icon: BuildingOfficeIcon,
+        allowedRoles: ["headmaster", "asset_teacher", "standard_teacher"],
+      },
+      {
+        id: "admin-management",
+        label: "Manage School Staff",
+        icon: UsersIcon,
+        allowedRoles: ["headmaster"],
+      },
+    ],
   },
 ];
 
@@ -251,17 +271,89 @@ export default function Sidebar({
     };
   }, [activeSchoolId]);
 
-  const visibleNavItems = NAV_ITEMS.filter((item) => {
+  const isItemVisible = (item) => {
     const hasRole = item.allowedRoles.includes(role);
     if (!hasRole) return false;
     if (item.requiresSchoolId && !activeSchoolId) return false;
     if (item.requiresActiveEmergency && !emergencyState.active) return false;
     return true;
-  });
+  };
+
+  const visiblePinnedItems = PINNED_NAV_ITEMS.filter(isItemVisible);
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(isItemVisible),
+  })).filter((group) => group.items.length > 0);
 
   const handleNavClick = (tabId) => {
     navigate(tabId);
     if (setSidebarOpen) setSidebarOpen(false);
+  };
+
+  const renderNavButton = (item) => {
+    const isActive = currentTab === item.id;
+    const isEmergency = item.requiresActiveEmergency;
+    const isDraftEmergency = isEmergency && emergencyState.isDraft;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleNavClick(item.id)}
+        className={`flex items-center justify-between w-full text-left px-3.5 py-2 rounded-md border-l-4 text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+          isActive
+            ? isDraftEmergency
+              ? "bg-amber-700 font-semibold text-white border-amber-300"
+              : isEmergency
+                ? "bg-red-700 font-semibold text-white border-red-300"
+                : "bg-slate-800 font-semibold text-white border-teal-400"
+            : isDraftEmergency
+              ? "bg-amber-950/50 text-amber-200 hover:bg-amber-900/60 border-amber-600 font-semibold"
+              : isEmergency
+                ? "bg-red-950/50 text-red-200 hover:bg-red-900/60 border-red-600 font-semibold"
+                : "text-slate-300 hover:bg-slate-800/80 hover:text-white border-transparent font-medium"
+        }`}
+      >
+        <span className="flex items-center gap-3">
+          <item.icon
+            className={`w-5 h-5 shrink-0 ${
+              isEmergency
+                ? isActive
+                  ? "text-white animate-pulse"
+                  : isDraftEmergency
+                    ? "text-amber-300 animate-pulse"
+                    : "text-red-300 animate-pulse"
+                : isActive
+                  ? "text-teal-300"
+                  : "text-slate-400"
+            }`}
+          />
+          <span>{item.label}</span>
+        </span>
+        {isEmergency && (
+          <span
+            className={`text-[10px] font-bold uppercase tracking-wider text-white px-2 py-0.5 rounded-full border ${
+              isDraftEmergency
+                ? "bg-amber-600 border-amber-400/40"
+                : "bg-red-600 border-red-400/40"
+            }`}
+          >
+            {isDraftEmergency ? "Draft" : "Live"}
+          </span>
+        )}
+        {item.id === "flood-alerts" &&
+          renderSidebarCountBadge(pendingAlertsCount)}
+        {item.id === "asset-move-requests" &&
+          role === "headmaster" &&
+          renderSidebarCountBadge(pendingMoveCount)}
+        {item.id === "asset-disposal" &&
+          role === "headmaster" &&
+          renderSidebarCountBadge(actionableDisposalCount)}
+        {item.id === "web-audit" &&
+          role === "asset_teacher" &&
+          renderSidebarCountBadge(pendingAuditCount)}
+      </button>
+    );
   };
 
   return (
@@ -335,78 +427,30 @@ export default function Sidebar({
           </div>
 
           {/* Navigation Links */}
-          <nav className="space-y-1.5">
-            {visibleNavItems.map((item) => {
-              const isActive = currentTab === item.id;
-              const isEmergency = item.requiresActiveEmergency;
-              const isDraftEmergency = isEmergency && emergencyState.isDraft;
+          <nav className="space-y-4" aria-label="Sidebar navigation">
+            {visiblePinnedItems.length > 0 && (
+              <div className="space-y-1">
+                {visiblePinnedItems.map(renderNavButton)}
+              </div>
+            )}
 
-              return (
-                <div
-                  key={item.id}
-                  className={
-                    item.hasDivider ? "border-t border-slate-800 mt-4 pt-4" : ""
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleNavClick(item.id)}
-                    className={`flex items-center justify-between w-full text-left px-3.5 py-2.5 rounded-md border-l-4 text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
-                      isActive
-                        ? isDraftEmergency
-                          ? "bg-amber-700 font-semibold text-white border-amber-300"
-                          : isEmergency
-                            ? "bg-red-700 font-semibold text-white border-red-300"
-                            : "bg-slate-800 font-semibold text-white border-teal-400"
-                        : isDraftEmergency
-                          ? "bg-amber-950/50 text-amber-200 hover:bg-amber-900/60 border-amber-600 font-semibold"
-                          : isEmergency
-                            ? "bg-red-950/50 text-red-200 hover:bg-red-900/60 border-red-600 font-semibold"
-                            : "text-slate-300 hover:bg-slate-800/80 hover:text-white border-transparent font-medium"
-                    }`}
-                  >
-                    <span className="flex items-center gap-3">
-                      <item.icon
-                        className={`w-5 h-5 shrink-0 ${
-                          isEmergency
-                            ? isActive
-                              ? "text-white animate-pulse"
-                              : isDraftEmergency
-                                ? "text-amber-300 animate-pulse"
-                                : "text-red-300 animate-pulse"
-                            : isActive
-                              ? "text-teal-300"
-                              : "text-slate-400"
-                        }`}
-                      />
-                      <span>{item.label}</span>
-                    </span>
-                    {isEmergency && (
-                      <span
-                        className={`text-[10px] font-bold uppercase tracking-wider text-white px-2 py-0.5 rounded-full border ${
-                          isDraftEmergency
-                            ? "bg-amber-600 border-amber-400/40"
-                            : "bg-red-600 border-red-400/40"
-                        }`}
-                      >
-                        {isDraftEmergency ? "Draft" : "Live"}
-                      </span>
-                    )}
-                    {item.id === "flood-alerts" &&
-                      renderSidebarCountBadge(pendingAlertsCount)}
-                    {item.id === "asset-move-requests" &&
-                      role === "headmaster" &&
-                      renderSidebarCountBadge(pendingMoveCount)}
-                    {item.id === "asset-disposal" &&
-                      role === "headmaster" &&
-                      renderSidebarCountBadge(actionableDisposalCount)}
-                    {item.id === "web-audit" &&
-                      role === "asset_teacher" &&
-                      renderSidebarCountBadge(pendingAuditCount)}
-                  </button>
+            {visibleGroups.map((group, idx) => (
+              <div
+                key={group.id}
+                className={
+                  idx > 0 || visiblePinnedItems.length > 0
+                    ? "pt-4 border-t border-slate-800/90"
+                    : ""
+                }
+              >
+                <p className="px-3.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 select-none">
+                  {group.label}
+                </p>
+                <div className="space-y-1">
+                  {group.items.map(renderNavButton)}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </nav>
         </div>
       </aside>
