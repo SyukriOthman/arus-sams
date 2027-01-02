@@ -11,6 +11,7 @@ import {
   notifyHeadmastersForPendingAlert,
   parseFloodAlertCallbackData,
   resolveAlertEscalation,
+  resolveSimulatedAlertPolicy,
   shouldTriggerEvacuationPlan,
 } from './floodAlertActions.ts'
 
@@ -81,8 +82,11 @@ test('evaluateCallbackGuard enforces authorization, missing alerts, and stale st
   const missing = evaluateCallbackGuard(headA, null)
   assert.equal(!missing.ok && missing.reason, 'not_found')
 
+  const assetA = { id: 'a-1', role: 'asset_teacher', school_id: 'school-A' }
+  const assetB = { id: 'a-2', role: 'asset_teacher', school_id: 'school-B' }
+
   // Unauthorized callers
-  for (const caller of [null, teacher, { id: 'a-1', role: 'asset_teacher', school_id: 'school-A' }, headB]) {
+  for (const caller of [null, teacher, headB, assetB]) {
     const res = evaluateCallbackGuard(caller, pending)
     assert.equal(res.ok, false)
     assert.equal(!res.ok && res.reason, 'unauthorized')
@@ -98,6 +102,7 @@ test('evaluateCallbackGuard enforces authorization, missing alerts, and stale st
 
   // Authorized pending alerts
   assert.deepEqual(evaluateCallbackGuard(headA, pending), { ok: true })
+  assert.deepEqual(evaluateCallbackGuard(assetA, pending), { ok: true })
   assert.deepEqual(evaluateCallbackGuard(admin, pending), { ok: true })
 })
 
@@ -768,7 +773,7 @@ test('notifyHeadmastersForPendingAlert attaches inline buttons and skips alert_d
             return {
               select: () => ({
                 eq: () => ({
-                  eq: () => ({
+                  in: () => ({
                     not: async () => ({
                       data: [
                         { id: 'h-1', full_name: 'HM 1', telegram_chat_id: 'hm-ok' },
@@ -883,4 +888,93 @@ test('keyboard byte-limit, escalation reset, and resolveAlertEscalation edge cas
     { schoolId: 'school-A', stationId: 'ST-1', tier: 'danger' }
   )
   assert.equal(throwRes.requiresVerification, true)
+})
+
+test('executeFloodAlertAction records verified_by_role and falls back on missing column (42703)', async () => {
+  const alert = {
+    id: SAMPLE_UUID,
+    school_id: 'school-A',
+    status: 'pending_verification',
+    tier: 'warning',
+    station_id: 'ST-1',
+    station_name: 'Batu Kawa Bridge',
+    water_level_m: 4.2,
+    threshold_m: 4.0,
+    message: 'Rising water.',
+    created_at: '2026-12-30T10:00:00.000Z',
+  }
+  const assetCaller = {
+    id: 'asset-1',
+    role: 'asset_teacher',
+    school_id: 'school-A',
+    full_name: 'Asset Teacher',
+  }
+
+  const capturedPayloads: Array<Record<string, unknown>> = []
+  const okRes = await executeFloodAlertAction({
+    supabaseAdmin: {
+      from: () => ({
+        update: (payload: Record<string, unknown>) => {
+          capturedPayloads.push(payload)
+          return {
+            eq: () => ({
+              eq: () => ({
+                select: async () => ({ data: [{ id: alert.id }], error: null }),
+              }),
+            }),
+          }
+        },
+      }),
+    },
+    botToken: 'bot-token',
+    alert,
+    caller: assetCaller,
+    action: 'dismiss',
+  })
+
+  assert.deepEqual(okRes, { ok: true, status: 'dismissed' })
+  assert.equal(capturedPayloads.length, 1)
+  assert.equal(capturedPayloads[0].verified_by, 'asset-1')
+  assert.equal(capturedPayloads[0].verified_by_role, 'asset_teacher')
+
+  const fallbackPayloads: Array<Record<string, unknown>> = []
+  const fallbackRes = await executeFloodAlertAction({
+    supabaseAdmin: {
+      from: () => ({
+        update: (payload: Record<string, unknown>) => {
+          fallbackPayloads.push(payload)
+          return {
+            eq: () => ({
+              eq: () => ({
+                select: async () =>
+                  fallbackPayloads.length === 1
+                    ? { data: null, error: { code: '42703', message: 'column "verified_by_role" does not exist' } }
+                    : { data: [{ id: alert.id }], error: null },
+              }),
+            }),
+          }
+        },
+      }),
+    },
+    botToken: 'bot-token',
+    alert,
+    caller: assetCaller,
+    action: 'dismiss',
+  })
+
+  assert.deepEqual(fallbackRes, { ok: true, status: 'dismissed' })
+  assert.equal(fallbackPayloads.length, 2)
+  assert.equal('verified_by_role' in fallbackPayloads[0], true)
+  assert.equal('verified_by_role' in fallbackPayloads[1], false)
+  assert.equal(fallbackPayloads[1].verified_by, 'asset-1')
+})
+
+test('resolveSimulatedAlertPolicy always requires verification without auto-broadcast', () => {
+  const policy = resolveSimulatedAlertPolicy()
+  assert.deepEqual(policy, {
+    status: 'pending_verification',
+    requiresVerification: true,
+    autoBroadcast: false,
+    reason: 'simulation_requires_verification',
+  })
 })

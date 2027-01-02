@@ -75,16 +75,20 @@ test('staffDeleteError enforces role, existence, tenant isolation, and self-dele
 test('floodAlertDispatchError enforces role and school ownership', () => {
   const adminCaller = { id: 'admin-1', role: 'superadmin', school_id: null }
   const headCaller = { id: 'head-1', role: 'headmaster', school_id: 'A' }
+  const assetCaller = { id: 'asset-1', role: 'asset_teacher', school_id: 'A' }
   const teacherCaller = { id: 'teach-1', role: 'standard_teacher', school_id: 'A' }
 
-  for (const caller of [null, teacherCaller, { id: 'asset-1', role: 'asset_teacher', school_id: 'A' }]) {
+  for (const caller of [null, teacherCaller]) {
     assert.equal(floodAlertDispatchError(caller, 'A')?.status, 403)
   }
 
   assert.equal(floodAlertDispatchError(headCaller, 'B')?.status, 403)
   assert.equal(floodAlertDispatchError({ id: 'head-2', role: 'headmaster', school_id: null }, 'A')?.status, 403)
+  assert.equal(floodAlertDispatchError(assetCaller, 'B')?.status, 403)
+  assert.equal(floodAlertDispatchError({ id: 'asset-2', role: 'asset_teacher', school_id: null }, 'A')?.status, 403)
 
   assert.equal(floodAlertDispatchError(headCaller, 'A'), null)
+  assert.equal(floodAlertDispatchError(assetCaller, 'A'), null)
   assert.equal(floodAlertDispatchError(adminCaller, 'A'), null)
   assert.equal(floodAlertDispatchError(adminCaller, 'B'), null)
 })

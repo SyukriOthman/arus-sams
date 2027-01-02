@@ -44,7 +44,7 @@ const NAV_ITEMS = [
     id: "flood-alerts",
     label: "Flood Alerts",
     icon: BellAlertIcon,
-    allowedRoles: ["headmaster", "superadmin"],
+    allowedRoles: ["headmaster", "asset_teacher", "superadmin"],
     requiresSchoolId: true,
   },
   {
@@ -161,7 +161,15 @@ async function fetchActiveEmergencyStatus(schoolId) {
       .in("status", ["pending", "in_progress"]);
 
     if (error) return cached;
-    return { active: (count ?? 0) > 0, isDraft: false };
+    const isActive = (count ?? 0) > 0;
+    if (!isActive && typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(`arus_sams_evacuation_cache_${schoolId}`);
+      } catch {
+        // Ignore storage cleanup errors
+      }
+    }
+    return { active: isActive, isDraft: false };
   } catch {
     return cached;
   }
@@ -201,6 +209,7 @@ export default function Sidebar({
     refreshStatus();
 
     window.addEventListener("evacuation_generated", refreshStatus);
+    window.addEventListener("evacuation_reset", refreshStatus);
     window.addEventListener("online", refreshStatus);
     window.addEventListener("offline", refreshStatus);
     window.addEventListener("storage", refreshStatus);
@@ -224,6 +233,7 @@ export default function Sidebar({
     return () => {
       ignore = true;
       window.removeEventListener("evacuation_generated", refreshStatus);
+      window.removeEventListener("evacuation_reset", refreshStatus);
       window.removeEventListener("online", refreshStatus);
       window.removeEventListener("offline", refreshStatus);
       window.removeEventListener("storage", refreshStatus);

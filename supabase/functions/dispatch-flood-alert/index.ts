@@ -4,10 +4,10 @@ import { adminKey, isAuthorizedServiceRequest } from "../_shared/adminKey.ts";
 import { floodAlertDispatchError } from "../_shared/staffAccess.ts";
 import {
   UUID_REGEX,
-  broadcastAlertToOptedInStaff,
   executeFloodAlertAction,
   notifyHeadmastersForPendingAlert,
   resolveAlertEscalation,
+  resolveSimulatedAlertPolicy,
 } from "../_shared/floodAlertActions.ts";
 
 const corsHeaders = {
@@ -223,12 +223,14 @@ serve(async (req) => {
 
     if (
       !caller ||
-      (caller.role !== "headmaster" && caller.role !== "superadmin")
+      (caller.role !== "headmaster" &&
+        caller.role !== "asset_teacher" &&
+        caller.role !== "superadmin")
     ) {
       return jsonResponse(
         {
           error:
-            "Only a Headmaster or Ministry admin can verify or dispatch flood alerts.",
+            "Only a Headmaster, Asset Teacher, or Ministry admin can verify or dispatch flood alerts.",
         },
         403
       );
@@ -256,19 +258,76 @@ serve(async (req) => {
         ? [requestedStationId]
         : [DEFAULT_DEMO_STATION_ID, "TEST-DEMO"];
 
-      const { data: resetRows, error: resetError } = await supabaseAdmin
+      const nowIso = new Date().toISOString();
+      let { data: resetRows, error: resetError } = await supabaseAdmin
         .from("flood_alerts")
         .update({
           status: "dismissed",
           verified_by: caller.id,
-          verified_at: new Date().toISOString(),
+          verified_by_role: caller.role,
+          verified_at: nowIso,
         })
         .eq("school_id", targetSchoolId)
         .in("station_id", stationIdsToReset)
         .in("status", ["pending_verification", "broadcast"])
         .select("id");
 
+      if (
+        resetError &&
+        (resetError.code === "42703" || resetError.code === "PGRST204")
+      ) {
+        ({ data: resetRows, error: resetError } = await supabaseAdmin
+          .from("flood_alerts")
+          .update({
+            status: "dismissed",
+            verified_by: caller.id,
+            verified_at: nowIso,
+          })
+          .eq("school_id", targetSchoolId)
+          .in("station_id", stationIdsToReset)
+          .in("status", ["pending_verification", "broadcast"])
+          .select("id"));
+      }
+
       if (resetError) throw resetError;
+
+      // Cancel active evacuation orders unless a non-simulated broadcast alert exists in the last 12h
+      let clearedEvacuationOrders = 0;
+      const twelveHoursAgoIso = new Date(
+        Date.now() - 12 * 60 * 60 * 1000
+      ).toISOString();
+      const { data: recentBroadcasts, error: recentBroadcastsError } =
+        await supabaseAdmin
+          .from("flood_alerts")
+          .select("id, station_id")
+          .eq("school_id", targetSchoolId)
+          .eq("status", "broadcast")
+          .gte("created_at", twelveHoursAgoIso);
+
+      const hasRealActiveBroadcast =
+        !recentBroadcastsError &&
+        Array.isArray(recentBroadcasts) &&
+        recentBroadcasts.some(
+          (row) => !stationIdsToReset.includes(String(row.station_id ?? ""))
+        );
+
+      if (!hasRealActiveBroadcast) {
+        const { data: cancelledOrders, error: cancelOrdersError } =
+          await supabaseAdmin
+            .from("evacuation_orders")
+            .update({
+              status: "cancelled",
+              handled_by_name: "Demo Reset",
+              updated_at: nowIso,
+            })
+            .eq("school_id", targetSchoolId)
+            .in("status", ["pending", "in_progress"])
+            .select("order_id");
+
+        if (!cancelOrdersError && Array.isArray(cancelledOrders)) {
+          clearedEvacuationOrders = cancelledOrders.length;
+        }
+      }
 
       return jsonResponse(
         {
@@ -276,6 +335,7 @@ serve(async (req) => {
           action: "reset_demo",
           station_id: stationIdsToReset[0],
           reset_count: resetRows?.length ?? 0,
+          cleared_evacuation_orders: clearedEvacuationOrders,
         },
         200
       );
@@ -328,68 +388,14 @@ serve(async (req) => {
       }
 
       const preset = SIMULATED_TIERS[rawTier];
-      const escalation = await resolveAlertEscalation(supabaseAdmin, {
-        schoolId: targetSchoolId,
-        stationId: demoStationId,
-        tier: rawTier,
-      });
-
-      if (!escalation.requiresVerification) {
-        const nowIso = new Date().toISOString();
-        const { data: insertedAlert, error: insertAlertError } =
-          await supabaseAdmin
-            .from("flood_alerts")
-            .insert({
-              school_id: targetSchoolId,
-              status: "broadcast",
-              tier: rawTier,
-              station_id: demoStationId,
-              station_name: "Batu Kawa (Simulated)",
-              water_level_m: preset.water_level_m,
-              threshold_m: preset.threshold_m,
-              message: "SIMULATED TEST: Manual demo trigger from Arus-SAMS.",
-              verified_by: escalation.carriedVerifiedBy ?? caller.id,
-              verified_at: nowIso,
-            })
-            .select(
-              "id, school_id, status, tier, station_id, station_name, water_level_m, threshold_m, message, created_at"
-            )
-            .single();
-
-        if (insertAlertError) throw insertAlertError;
-
-        const { sent_count, failed_count, evacuation_plan } =
-          await broadcastAlertToOptedInStaff({
-            supabaseAdmin,
-            botToken,
-            alert: insertedAlert,
-            note: "",
-          });
-
-        return jsonResponse(
-          {
-            ok: true,
-            action: "simulate",
-            alert_id: insertedAlert.id,
-            station_id: demoStationId,
-            status: "broadcast",
-            auto_broadcast: true,
-            escalation_reason: escalation.reason,
-            sent_count,
-            failed_count,
-            evacuation_plan,
-            notified_count: 0,
-          },
-          200
-        );
-      }
+      const simPolicy = resolveSimulatedAlertPolicy();
 
       const { data: insertedAlert, error: insertAlertError } =
         await supabaseAdmin
           .from("flood_alerts")
           .insert({
             school_id: targetSchoolId,
-            status: "pending_verification",
+            status: simPolicy.status,
             tier: rawTier,
             station_id: demoStationId,
             station_name: "Batu Kawa (Simulated)",
@@ -417,9 +423,9 @@ serve(async (req) => {
           action: "simulate",
           alert_id: insertedAlert.id,
           station_id: demoStationId,
-          status: "pending_verification",
-          auto_broadcast: false,
-          escalation_reason: escalation.reason,
+          status: simPolicy.status,
+          auto_broadcast: simPolicy.autoBroadcast,
+          escalation_reason: simPolicy.reason,
           notified_count: notifiedCount,
           failed_count: failedCount,
         },

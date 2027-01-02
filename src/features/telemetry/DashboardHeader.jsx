@@ -8,6 +8,7 @@ export default function DashboardHeader({
   loading, 
   isSyncing, 
   isGeneratingPlan, 
+  hasActiveFloodCondition = false,
   onGeneratePlan, 
   onForceSync 
 }) {
@@ -22,14 +23,16 @@ export default function DashboardHeader({
 
       {canTriggerEvacuation && (
         <div className="flex flex-wrap gap-2.5">
-          <Button
-            variant="danger"
-            onClick={onGeneratePlan}
-            disabled={isGeneratingPlan || loading}
-          >
-            <ShieldExclamationIcon className={`w-5 h-5 ${isGeneratingPlan ? "animate-pulse" : ""}`} />
-            {isGeneratingPlan ? "Generating Plan..." : "Confirm Evacuation"}
-          </Button>
+          {hasActiveFloodCondition && (
+            <Button
+              variant="danger"
+              onClick={onGeneratePlan}
+              disabled={isGeneratingPlan || loading}
+            >
+              <ShieldExclamationIcon className={`w-5 h-5 ${isGeneratingPlan ? "animate-pulse" : ""}`} />
+              {isGeneratingPlan ? "Generating Plan..." : "Confirm Evacuation"}
+            </Button>
+          )}
           
           <Button
             variant="secondary"

@@ -54,8 +54,25 @@ async function loadSchoolTelemetry(schoolId) {
   );
 }
 
+const ACTIVE_FLOOD_STATUSES = ["alert", "warning", "danger"];
+
+async function loadPendingFloodAlertState(schoolId) {
+  if (!schoolId) return false;
+  try {
+    const { count, error } = await supabase
+      .from("flood_alerts")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", schoolId)
+      .eq("status", "pending_verification");
+    return !error && (count ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function useFloodDashboard(schoolId) {
   const [telemetry, setTelemetry] = useState([]);
+  const [hasPendingFloodAlert, setHasPendingFloodAlert] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
@@ -88,11 +105,13 @@ export function useFloodDashboard(schoolId) {
     if (!schoolId) return;
     setLoading(true);
     try {
-      const [data] = await Promise.all([
+      const [data, pendingAlert] = await Promise.all([
         loadSchoolTelemetry(schoolId),
+        loadPendingFloodAlertState(schoolId),
         cacheSchoolInventory(),
       ]);
       setTelemetry(data);
+      setHasPendingFloodAlert(pendingAlert);
     } catch (error) {
       console.error("Error fetching telemetry:", error.message);
     } finally {
@@ -105,9 +124,15 @@ export function useFloodDashboard(schoolId) {
     if (!schoolId) return;
     let ignore = false;
 
-    loadSchoolTelemetry(schoolId)
-      .then((data) => {
-        if (!ignore) setTelemetry(data);
+    Promise.all([
+      loadSchoolTelemetry(schoolId),
+      loadPendingFloodAlertState(schoolId),
+    ])
+      .then(([data, pendingAlert]) => {
+        if (!ignore) {
+          setTelemetry(data);
+          setHasPendingFloodAlert(pendingAlert);
+        }
       })
       .catch((error) => {
         console.error("Error fetching telemetry:", error.message);
@@ -118,8 +143,27 @@ export function useFloodDashboard(schoolId) {
 
     cacheSchoolInventory();
 
+    const alertChannel = supabase
+      .channel(`dashboard-flood-alerts-${schoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "flood_alerts",
+          filter: `school_id=eq.${schoolId}`,
+        },
+        () => {
+          void loadPendingFloodAlertState(schoolId).then((pendingAlert) => {
+            if (!ignore) setHasPendingFloodAlert(pendingAlert);
+          });
+        },
+      )
+      .subscribe();
+
     return () => {
       ignore = true;
+      supabase.removeChannel(alertChannel);
     };
   }, [schoolId, cacheSchoolInventory]);
 
@@ -235,12 +279,18 @@ export function useFloodDashboard(schoolId) {
     }
   };
 
+  const hasActiveFloodCondition =
+    telemetry.some((node) =>
+      ACTIVE_FLOOD_STATUSES.includes(String(node.status || "").toLowerCase()),
+    ) || hasPendingFloodAlert;
+
   return {
     telemetry,
     loading,
     isSyncing,
     isGeneratingPlan,
     evacuationPlan,
+    hasActiveFloodCondition,
     handleForceSync,
     handleGenerateEvacuationPlan,
   };

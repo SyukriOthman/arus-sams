@@ -145,7 +145,9 @@ function App() {
     !mustChangePassword &&
     !authChecking &&
     userSchoolId &&
-    (userRole === "headmaster" || userRole === "superadmin"),
+    (userRole === "headmaster" ||
+      userRole === "asset_teacher" ||
+      userRole === "superadmin"),
   );
 
   const activePendingAlerts = canManageFloodAlerts ? pendingAlerts : [];

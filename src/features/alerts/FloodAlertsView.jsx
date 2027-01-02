@@ -111,7 +111,7 @@ export default function FloodAlertsView({
   const [actionError, setActionError] = useState("");
   const [actionFeedback, setActionFeedback] = useState("");
 
-  const canVerifyAlerts = ["headmaster", "superadmin"].includes(
+  const canVerifyAlerts = ["headmaster", "asset_teacher", "superadmin"].includes(
     String(userRole || "").toLowerCase()
   );
 
@@ -244,13 +244,6 @@ export default function FloodAlertsView({
         return null;
       }
 
-      if (
-        data.auto_broadcast &&
-        data.evacuation_plan?.triggered &&
-        typeof window !== "undefined"
-      ) {
-        window.dispatchEvent(new Event("evacuation_generated"));
-      }
       setActionFeedback(formatSimulateFeedback(activeTier, data));
       await refreshAlerts();
       return data;
@@ -316,9 +309,18 @@ export default function FloodAlertsView({
       }
 
       setDemoEscalation(null);
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(`arus_sams_evacuation_cache_${schoolId}`);
+        window.dispatchEvent(new Event("evacuation_reset"));
+      }
       const count = data.reset_count ?? 0;
+      const clearedTasks = data.cleared_evacuation_orders ?? 0;
+      const clearedTasksSuffix =
+        clearedTasks > 0
+          ? ` ${clearedTasks} active evacuation task${clearedTasks === 1 ? "" : "s"} cleared.`
+          : "";
       setActionFeedback(
-        `Demo reset complete (${count} simulated alert${count === 1 ? "" : "s"} cleared).`
+        `Demo reset complete (${count} simulated alert${count === 1 ? "" : "s"} cleared).${clearedTasksSuffix}`
       );
       await refreshAlerts();
     } catch (err) {
@@ -373,7 +375,11 @@ export default function FloodAlertsView({
       });
 
       if (action === "broadcast") {
-        if (data.evacuation_plan?.triggered && typeof window !== "undefined") {
+        if (
+          (data.evacuation_plan?.triggered ||
+            data.evacuation_plan?.already_active) &&
+          typeof window !== "undefined"
+        ) {
           window.dispatchEvent(new Event("evacuation_generated"));
         }
         setActionFeedback(
@@ -400,8 +406,8 @@ export default function FloodAlertsView({
       <Card className="p-8 text-center max-w-lg mx-auto mt-10">
         <h2 className="text-lg font-bold text-red-700 mb-1">Access Denied</h2>
         <p className="text-sm text-slate-500">
-          Flood alert verification is restricted to Headmasters and Ministry
-          administrators.
+          Flood alert verification is restricted to Headmasters, Asset Teachers,
+          and Ministry administrators.
         </p>
       </Card>
     );
@@ -545,14 +551,12 @@ export default function FloodAlertsView({
             </div>
             <p className="font-medium leading-snug">
               {demoEscalation.dangerTriggered
-                ? demoEscalation.dangerAutoBroadcast
-                  ? "Danger escalated and auto-broadcast directly to staff without re-verification."
-                  : "Danger required verification because the prior warning was not confirmed."
+                ? "Simulated Danger queued as pending verification — confirm via Headmaster or Asset Teacher before broadcasting or activating Evacuation Tasks."
                 : demoWarningStatus === "broadcast"
-                ? "Warning confirmed! Click Trigger Escalated Danger to watch Danger auto-broadcast without re-verification."
+                ? "Warning confirmed! Click Trigger Escalated Danger to create a simulated Danger alert awaiting verification."
                 : demoWarningStatus === "dismissed"
-                ? "Warning was dismissed — clicking Trigger Escalated Danger now will require verification."
-                : "Step 1/2: Warning sent to Telegram — tap Confirm & Broadcast, then trigger Danger."}
+                ? "Warning was dismissed — clicking Trigger Escalated Danger will require verification."
+                : "Step 1/2: Warning queued for verification — confirm via Headmaster or Asset Teacher, then trigger Danger."}
             </p>
           </div>
 
@@ -685,7 +689,8 @@ export default function FloodAlertsView({
               )}
             </div>
             <span className="text-xs font-medium text-slate-500">
-              Headmaster verification required before Telegram broadcast
+              Headmaster or Asset Teacher verification required before Telegram
+              broadcast
             </span>
           </div>
 

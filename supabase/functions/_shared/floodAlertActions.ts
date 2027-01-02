@@ -180,6 +180,21 @@ export async function resolveAlertEscalation(
   }
 }
 
+/** Simulated alerts always require explicit Headmaster or Asset Teacher verification before broadcast or evacuation task generation. */
+export function resolveSimulatedAlertPolicy(): {
+  status: "pending_verification";
+  requiresVerification: true;
+  autoBroadcast: false;
+  reason: "simulation_requires_verification";
+} {
+  return {
+    status: "pending_verification",
+    requiresVerification: true,
+    autoBroadcast: false,
+    reason: "simulation_requires_verification",
+  };
+}
+
 export type TelegramInlineKeyboardMarkup = {
   inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
 };
@@ -444,7 +459,7 @@ export async function notifyHeadmastersForPendingAlert(
         .from("staff")
         .select("id, full_name, telegram_chat_id")
         .eq("school_id", alert.school_id)
-        .eq("role", "headmaster")
+        .in("role", ["headmaster", "asset_teacher"])
         .not("telegram_chat_id", "is", null),
       loadNotificationTemplate(supabaseAdmin, ["flood_pending_headmaster"]),
     ]);
@@ -731,16 +746,33 @@ export async function executeFloodAlertAction(params: {
   const resolvedVerifiedBy = verifiedBy ?? caller?.id ?? null;
 
   if (action === "dismiss") {
-    const { data: updatedRows, error: dismissError } = await supabaseAdmin
+    let { data: updatedRows, error: dismissError } = await supabaseAdmin
       .from("flood_alerts")
       .update({
         status: "dismissed",
         verified_by: resolvedVerifiedBy,
+        verified_by_role: caller?.role ?? null,
         verified_at: nowIso,
       })
       .eq("id", alert.id)
       .eq("status", "pending_verification")
       .select("id");
+
+    if (
+      dismissError &&
+      (dismissError.code === "42703" || dismissError.code === "PGRST204")
+    ) {
+      ({ data: updatedRows, error: dismissError } = await supabaseAdmin
+        .from("flood_alerts")
+        .update({
+          status: "dismissed",
+          verified_by: resolvedVerifiedBy,
+          verified_at: nowIso,
+        })
+        .eq("id", alert.id)
+        .eq("status", "pending_verification")
+        .select("id"));
+    }
 
     if (dismissError) {
       return { ok: false, status: 500, error: dismissError.message };
@@ -767,16 +799,33 @@ export async function executeFloodAlertAction(params: {
   }
 
   // Atomically claim the pending alert before sending to prevent duplicate broadcasts
-  const { data: claimedRows, error: claimError } = await supabaseAdmin
+  let { data: claimedRows, error: claimError } = await supabaseAdmin
     .from("flood_alerts")
     .update({
       status: "broadcast",
       verified_by: resolvedVerifiedBy,
+      verified_by_role: caller?.role ?? null,
       verified_at: nowIso,
     })
     .eq("id", alert.id)
     .eq("status", "pending_verification")
     .select("id");
+
+  if (
+    claimError &&
+    (claimError.code === "42703" || claimError.code === "PGRST204")
+  ) {
+    ({ data: claimedRows, error: claimError } = await supabaseAdmin
+      .from("flood_alerts")
+      .update({
+        status: "broadcast",
+        verified_by: resolvedVerifiedBy,
+        verified_at: nowIso,
+      })
+      .eq("id", alert.id)
+      .eq("status", "pending_verification")
+      .select("id"));
+  }
 
   if (claimError) {
     return { ok: false, status: 500, error: claimError.message };
