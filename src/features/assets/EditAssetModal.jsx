@@ -156,7 +156,7 @@ export default function EditAssetModal({
         onClick={onClose}
       />
       <div className="relative z-10 w-full max-w-md">
-        <Card className="w-full shadow-2xl animate-in fade-in zoom-in duration-200 overflow-hidden">
+        <Card className="w-full max-h-[90vh] overflow-y-auto shadow-2xl">
           <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
             <h3 className="text-xl font-bold text-slate-800">
               Edit Asset Details
@@ -164,7 +164,9 @@ export default function EditAssetModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-1 hover:bg-slate-200 rounded-full transition-colors"
+              aria-label="Close modal"
+              title="Close modal"
+              className="p-1 hover:bg-slate-200 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <XMarkIcon className="w-6 h-6 text-slate-500" />
             </button>

@@ -306,7 +306,7 @@ export default function MinistryOverview() {
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Total Schools
             </p>
-            <p className="text-3xl font-black text-slate-800">{stats.schools}</p>
+            <p className="text-3xl font-black tabular-nums-ops text-slate-800">{stats.schools}</p>
             <p className="text-xs text-slate-500 mt-0.5">
               {stats.mappedSchools} with active telemetry
             </p>
@@ -322,7 +322,7 @@ export default function MinistryOverview() {
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               System Users
             </p>
-            <p className="text-3xl font-black text-slate-800">{stats.staff}</p>
+            <p className="text-3xl font-black tabular-nums-ops text-slate-800">{stats.staff}</p>
             <p className="text-xs text-slate-500 mt-0.5">
               {stats.headmasters}/{stats.schools} Headmasters assigned
             </p>
@@ -338,7 +338,7 @@ export default function MinistryOverview() {
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Tracked Assets
             </p>
-            <p className="text-3xl font-black text-slate-800">{stats.assets}</p>
+            <p className="text-3xl font-black tabular-nums-ops text-slate-800">{stats.assets}</p>
             <p className="text-xs text-slate-500 mt-0.5">
               {stats.relocatedAssets > 0
                 ? `${stats.relocatedAssets} in temporary flood location`
@@ -373,7 +373,7 @@ export default function MinistryOverview() {
               Schools At Risk
             </p>
             <p
-              className={`text-3xl font-black ${
+              className={`text-3xl font-black tabular-nums-ops ${
                 stats.atRiskSchools > 0 ? "text-red-600" : "text-emerald-600"
               }`}
             >
@@ -564,7 +564,7 @@ export default function MinistryOverview() {
 
                     <div className="md:text-right flex md:flex-col items-center md:items-end justify-between border-t md:border-t-0 pt-3 md:pt-0 border-slate-200/60">
                       <p
-                        className={`text-3xl font-black ${
+                        className={`text-3xl font-black tabular-nums-ops ${
                           alert.status === "danger"
                             ? "text-red-600"
                             : alert.status === "warning"

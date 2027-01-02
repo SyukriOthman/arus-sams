@@ -21,6 +21,7 @@ import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import Badge from "../components/ui/Badge";
 import Input from "../components/ui/Input";
+import PageHeader from "../components/ui/PageHeader";
 import { 
   CheckCircleIcon, 
   PrinterIcon, 
@@ -436,19 +437,10 @@ export default function AssetRegistration({ user, schoolId, userRole, navigate }
 
   return (
     <div className="fade-in space-y-6 relative">
-      {/* HEADER BANNER */}
-      <Card className="p-4 md:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-800">
-              Asset Registration
-            </h1>
-            <p className="text-slate-500 text-sm mt-1">
-              Add physical assets under KEW.PA-3 or KEW.PA-4 standards.
-            </p>
-          </div>
-        </div>
-      </Card>
+      <PageHeader
+        title="Asset Registration"
+        subtitle="Add physical assets under KEW.PA-3 or KEW.PA-4 standards."
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 pb-20">
         <div className="lg:col-span-1 space-y-8">

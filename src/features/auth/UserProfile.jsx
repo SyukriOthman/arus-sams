@@ -14,7 +14,7 @@ import {
 
 const getPasswordStrength = (pwd) => {
   if (!pwd) return null;
-  if (pwd.length < 6)
+  if (pwd.length < 8)
     return {
       label: "Too short",
       color: "text-red-500",
@@ -252,8 +252,8 @@ const UserProfile = ({ session, onSessionUpdate }) => {
     e.preventDefault();
     setPwError(null);
 
-    if (newPassword.length < 6) {
-      setPwError("New password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      setPwError("New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -462,30 +462,30 @@ const UserProfile = ({ session, onSessionUpdate }) => {
 
               <div className="bg-slate-100/80 p-4 rounded-lg border border-slate-200">
                 <div className="flex items-center justify-between mb-1">
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                     IC Number
                   </p>
-                  <LockClosedIcon className="w-3.5 h-3.5 text-slate-400" />
+                  <LockClosedIcon className="w-3.5 h-3.5 text-slate-500" />
                 </div>
                 <p className="text-slate-600 font-mono">{profile.ic_number}</p>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-[11px] text-slate-500 mt-1">
                   Locked — managed by admin
                 </p>
               </div>
 
               <div className="bg-slate-100/80 p-4 rounded-lg border border-slate-200">
                 <div className="flex items-center justify-between mb-1">
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                     Assigned Institution
                   </p>
-                  <LockClosedIcon className="w-3.5 h-3.5 text-slate-400" />
+                  <LockClosedIcon className="w-3.5 h-3.5 text-slate-500" />
                 </div>
                 <p className="text-slate-600 font-medium">
                   {profile.school_id
                     ? `${schoolInfo.name || "Loading..."} (${schoolInfo.code || "..."})`
                     : "Ministry Level (Superadmin)"}
                 </p>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-[11px] text-slate-500 mt-1">
                   Locked — tenant assignment
                 </p>
               </div>
@@ -516,32 +516,32 @@ const UserProfile = ({ session, onSessionUpdate }) => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
-              <p className="text-xs font-bold text-slate-400 uppercase mb-1 tracking-wider">
+              <p className="text-xs font-bold text-slate-600 uppercase mb-1 tracking-wider">
                 Email Address
               </p>
               <p className="text-slate-800 font-medium">{profile.email}</p>
             </div>
             <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
-              <p className="text-xs font-bold text-slate-400 uppercase mb-1 tracking-wider">
+              <p className="text-xs font-bold text-slate-600 uppercase mb-1 tracking-wider">
                 Phone Number
               </p>
               <p className="text-slate-800 font-medium">{profile.phone_no}</p>
             </div>
             <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
               <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                   IC Number
                 </p>
-                <LockClosedIcon className="w-3.5 h-3.5 text-slate-300" />
+                <LockClosedIcon className="w-3.5 h-3.5 text-slate-500" />
               </div>
               <p className="text-slate-800 font-mono">{profile.ic_number}</p>
             </div>
             <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
               <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                   Assigned Institution
                 </p>
-                <LockClosedIcon className="w-3.5 h-3.5 text-slate-300" />
+                <LockClosedIcon className="w-3.5 h-3.5 text-slate-500" />
               </div>
               <p className="text-slate-800 font-medium">
                 {profile.school_id
@@ -570,13 +570,13 @@ const UserProfile = ({ session, onSessionUpdate }) => {
             </div>
             <div className="text-left">
               <p className="font-bold text-slate-800">Change Password</p>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Update your account access password
               </p>
             </div>
           </div>
           <ChevronDownIcon
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${showPasswordSection ? "rotate-180" : ""}`}
+            className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showPasswordSection ? "rotate-180" : ""}`}
           />
         </button>
 
@@ -590,7 +590,7 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                 <p className="font-bold text-green-700 text-lg">
                   Password Updated!
                 </p>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-slate-500">
                   Your new password is now active.
                 </p>
               </div>
@@ -619,7 +619,7 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                     <button
                       type="button"
                       onClick={() => setShowNew(!showNew)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold select-none"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 text-xs font-bold select-none"
                     >
                       {showNew ? "HIDE" : "SHOW"}
                     </button>
@@ -662,7 +662,7 @@ const UserProfile = ({ session, onSessionUpdate }) => {
                     <button
                       type="button"
                       onClick={() => setShowConfirm(!showConfirm)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold select-none"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 text-xs font-bold select-none"
                     >
                       {showConfirm ? "HIDE" : "SHOW"}
                     </button>

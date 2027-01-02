@@ -54,11 +54,19 @@ export function floodAlertDispatchError(
   caller: StaffRow | null,
   alertSchoolId: string | null
 ): { status: 403; error: string } | null {
-  if (!caller || (caller.role !== 'headmaster' && caller.role !== 'superadmin')) {
-    return { status: 403, error: 'Only a Headmaster or Ministry admin can verify or dispatch flood alerts.' }
+  if (
+    !caller ||
+    (caller.role !== 'headmaster' &&
+      caller.role !== 'asset_teacher' &&
+      caller.role !== 'superadmin')
+  ) {
+    return { status: 403, error: 'Only a Headmaster, Asset Teacher, or Ministry admin can verify or dispatch flood alerts.' }
   }
-  if (caller.role === 'headmaster' && (!caller.school_id || alertSchoolId !== caller.school_id)) {
-    return { status: 403, error: 'A Headmaster can only verify flood alerts for their own school.' }
+  if (
+    (caller.role === 'headmaster' || caller.role === 'asset_teacher') &&
+    (!caller.school_id || alertSchoolId !== caller.school_id)
+  ) {
+    return { status: 403, error: 'You can only verify flood alerts for your own school.' }
   }
   return null
 }

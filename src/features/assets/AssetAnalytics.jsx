@@ -9,7 +9,11 @@ import {
   MagnifyingGlassCircleIcon,
 } from "@heroicons/react/24/outline";
 
-export default function AssetAnalytics({ assets, title = "Asset Intelligence" }) {
+export default function AssetAnalytics({
+  assets,
+  title = "Asset Intelligence",
+  onAuditReqClick,
+}) {
   if (!assets || assets.length === 0) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
@@ -51,7 +55,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
             <Squares2X2Icon className="w-4 h-4" /> Total
           </p>
-          <p className="text-3xl font-black text-slate-800 mt-1">{total}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-slate-800 mt-1">{total}</p>
         </div>
 
         {/* Operational */}
@@ -59,23 +63,37 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-green-700 uppercase tracking-wider flex items-center gap-1">
             <CheckCircleIcon className="w-4 h-4" /> Operational
           </p>
-          <p className="text-3xl font-black text-green-800 mt-1">{active}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-green-800 mt-1">{active}</p>
         </div>
 
         {/* Audit Requested */}
-        <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-200">
-          <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
-            <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
-          </p>
-          <p className="text-3xl font-black text-indigo-800 mt-1">{auditReq}</p>
-        </div>
+        {onAuditReqClick ? (
+          <button
+            type="button"
+            onClick={onAuditReqClick}
+            title="Open Asset Audit queue"
+            className="bg-indigo-50 p-4 rounded-lg border border-indigo-200 text-left cursor-pointer hover:bg-indigo-100/80 hover:border-indigo-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
+              <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
+            </p>
+            <p className="text-3xl font-black tabular-nums-ops text-indigo-800 mt-1">{auditReq}</p>
+          </button>
+        ) : (
+          <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-200">
+            <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
+              <ClipboardDocumentCheckIcon className="w-4 h-4" /> Audit Req
+            </p>
+            <p className="text-3xl font-black tabular-nums-ops text-indigo-800 mt-1">{auditReq}</p>
+          </div>
+        )}
 
         {/* Disposal Requested / Approved */}
         <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
           <p className="text-xs font-bold text-purple-700 uppercase tracking-wider flex items-center gap-1">
             <PaperAirplaneIcon className="w-4 h-4" /> Disposal Req
           </p>
-          <p className="text-3xl font-black text-purple-800 mt-1">{disposalReq}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-purple-800 mt-1">{disposalReq}</p>
         </div>
 
         {/* In Repair / Broken */}
@@ -83,7 +101,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1">
             <WrenchScrewdriverIcon className="w-4 h-4" /> In Repair
           </p>
-          <p className="text-3xl font-black text-amber-800 mt-1">{maintenance}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-amber-800 mt-1">{maintenance}</p>
         </div>
 
         {/* Disposed */}
@@ -91,7 +109,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-red-700 uppercase tracking-wider flex items-center gap-1">
             <ArchiveBoxXMarkIcon className="w-4 h-4" /> Disposed
           </p>
-          <p className="text-3xl font-black text-red-800 mt-1">{disposed}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-red-800 mt-1">{disposed}</p>
         </div>
 
         {/* Lost */}
@@ -99,7 +117,7 @@ export default function AssetAnalytics({ assets, title = "Asset Intelligence" })
           <p className="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1">
             <MagnifyingGlassCircleIcon className="w-4 h-4" /> Lost
           </p>
-          <p className="text-3xl font-black text-rose-800 mt-1">{lost}</p>
+          <p className="text-3xl font-black tabular-nums-ops text-rose-800 mt-1">{lost}</p>
         </div>
       </div>
 

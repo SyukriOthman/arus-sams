@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "./supabaseClient";
-import {
-  BellAlertIcon,
-  ArrowRightIcon,
-} from "@heroicons/react/24/outline";
+import { BellAlertIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
 
 // --- 1. HOOKS & CONTEXT ---
 import { useArusAuth } from "./hooks/useArusAuth";
@@ -30,12 +27,14 @@ import SchoolProfile from "./components/SchoolProfile";
 // Telemetry (iHYDRO)
 import EvacuationTracker from "./features/telemetry/EvacuationTracker";
 import FloodAlertsView from "./features/alerts/FloodAlertsView";
+import TelemetryStations from "./pages/TelemetryStations";
 import { getHighestSeverityAlert } from "./features/alerts/floodAlertHelpers";
 
 // --- 4. LEGACY COMPONENTS & PAGES ---
 // Asset Management
 import AssetMasterList from "./features/assets/AssetMasterList";
 import AssetMoveRequests from "./features/assets/AssetMoveRequests";
+import AssetDisposalView from "./features/assets/AssetDisposalView";
 import AssetRegistration from "./pages/AssetRegistration";
 import AssetsByLocation from "./pages/AssetsByLocation";
 import WebAudit from "./pages/WebAudit";
@@ -55,6 +54,39 @@ async function queryPendingFloodAlerts(schoolId) {
   return data;
 }
 
+async function queryPendingMoveCount(schoolId) {
+  if (!schoolId) return 0;
+  const { count, error } = await supabase
+    .from("asset_move_requests")
+    .select("*", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("status", "pending");
+  if (error) return 0;
+  return count ?? 0;
+}
+
+async function queryActionableDisposalCount(schoolId) {
+  if (!schoolId) return 0;
+  const { count, error } = await supabase
+    .from("assets")
+    .select("*", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("status", "Disposal Approved");
+  if (error) return 0;
+  return count ?? 0;
+}
+
+async function queryPendingAuditCount(schoolId) {
+  if (!schoolId) return 0;
+  const { count, error } = await supabase
+    .from("assets")
+    .select("*", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("status", "Audit Requested");
+  if (error) return 0;
+  return count ?? 0;
+}
+
 function isRecoveryUrl() {
   if (typeof window === "undefined") return false;
   const path = window.location.pathname;
@@ -70,13 +102,16 @@ function isRecoveryUrl() {
 function App() {
   // Routing UI State
   const [currentTab, setCurrentTab] = useState(() =>
-    isRecoveryUrl() ? "update-password" : "web-audit"
+    isRecoveryUrl() ? "update-password" : "web-audit",
   );
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() =>
-    isRecoveryUrl()
+    isRecoveryUrl(),
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingAlerts, setPendingAlerts] = useState([]);
+  const [pendingMoveCount, setPendingMoveCount] = useState(0);
+  const [actionableDisposalCount, setActionableDisposalCount] = useState(0);
+  const [pendingAuditCount, setPendingAuditCount] = useState(0);
 
   // Bring in all the complex logic from our Custom Hook
   const {
@@ -107,14 +142,57 @@ function App() {
 
   const canManageFloodAlerts = Boolean(
     session &&
-      !mustChangePassword &&
-      !authChecking &&
-      userSchoolId &&
-      (userRole === "headmaster" || userRole === "superadmin")
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    (userRole === "headmaster" ||
+      userRole === "asset_teacher" ||
+      userRole === "superadmin"),
   );
 
   const activePendingAlerts = canManageFloodAlerts ? pendingAlerts : [];
   const topAlert = getHighestSeverityAlert(activePendingAlerts);
+
+  const canReviewMoveRequests = Boolean(
+    session &&
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    userRole === "headmaster",
+  );
+  const activePendingMoveCount = canReviewMoveRequests ? pendingMoveCount : 0;
+
+  const canManageDisposals = Boolean(
+    session &&
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    userRole === "headmaster",
+  );
+  const activeActionableDisposalCount = canManageDisposals
+    ? actionableDisposalCount
+    : 0;
+
+  const refreshActionableDisposalCount = useCallback(async () => {
+    if (!canManageDisposals || !userSchoolId) return;
+    const count = await queryActionableDisposalCount(userSchoolId);
+    setActionableDisposalCount(count);
+  }, [canManageDisposals, userSchoolId]);
+
+  const canSeeAuditBadge = Boolean(
+    session &&
+    !mustChangePassword &&
+    !authChecking &&
+    userSchoolId &&
+    userRole === "asset_teacher",
+  );
+  const activePendingAuditCount = canSeeAuditBadge ? pendingAuditCount : 0;
+
+  const refreshPendingAuditCount = useCallback(async () => {
+    if (!canSeeAuditBadge || !userSchoolId) return;
+    const count = await queryPendingAuditCount(userSchoolId);
+    setPendingAuditCount(count);
+  }, [canSeeAuditBadge, userSchoolId]);
 
   const refreshGlobalPendingAlerts = useCallback(async () => {
     if (!canManageFloodAlerts || !userSchoolId) return;
@@ -146,7 +224,7 @@ function App() {
         },
         () => {
           loadPendingAlerts();
-        }
+        },
       )
       .subscribe();
 
@@ -155,6 +233,108 @@ function App() {
       supabase.removeChannel(channel);
     };
   }, [canManageFloodAlerts, userSchoolId]);
+
+  // Global pending move-request count listener for Sidebar badge (Headmaster only)
+  useEffect(() => {
+    if (!canReviewMoveRequests || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadPendingMoveCount() {
+      const count = await queryPendingMoveCount(userSchoolId);
+      if (!cancelled) setPendingMoveCount(count);
+    }
+
+    loadPendingMoveCount();
+
+    const channel = supabase
+      .channel(`global-move-requests-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "asset_move_requests",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadPendingMoveCount();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canReviewMoveRequests, userSchoolId]);
+
+  // Global actionable disposal count listener for Sidebar badge (Headmaster only)
+  useEffect(() => {
+    if (!canManageDisposals || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadActionableDisposalCount() {
+      const count = await queryActionableDisposalCount(userSchoolId);
+      if (!cancelled) setActionableDisposalCount(count);
+    }
+
+    loadActionableDisposalCount();
+
+    const channel = supabase
+      .channel(`global-asset-disposals-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "assets",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadActionableDisposalCount();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canManageDisposals, userSchoolId]);
+
+  // Global pending audit count listener for Sidebar badge (Asset Teacher only)
+  useEffect(() => {
+    if (!canSeeAuditBadge || !userSchoolId) return;
+    let cancelled = false;
+
+    async function loadPendingAuditCount() {
+      const count = await queryPendingAuditCount(userSchoolId);
+      if (!cancelled) setPendingAuditCount(count);
+    }
+
+    loadPendingAuditCount();
+
+    const channel = supabase
+      .channel(`global-asset-audits-${userSchoolId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "assets",
+          filter: `school_id=eq.${userSchoolId}`,
+        },
+        () => {
+          loadPendingAuditCount();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [canSeeAuditBadge, userSchoolId]);
 
   const navigate = (tab) => {
     // Clean up URL path & recovery flag when returning to normal login
@@ -208,8 +388,8 @@ function App() {
     topTier === "danger"
       ? "bg-red-600 text-white border-b border-red-700"
       : topTier === "warning"
-      ? "bg-orange-500 text-white border-b border-orange-600"
-      : "bg-amber-400 text-slate-900 border-b border-amber-500";
+        ? "bg-orange-500 text-white border-b border-orange-600"
+        : "bg-amber-400 text-slate-900 border-b border-amber-500";
   const bannerBadgeStyle =
     topTier === "alert"
       ? "bg-slate-900/15 text-slate-900 border-slate-900/20"
@@ -232,6 +412,9 @@ function App() {
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
         pendingAlertsCount={activePendingAlerts.length}
+        pendingMoveCount={activePendingMoveCount}
+        actionableDisposalCount={activeActionableDisposalCount}
+        pendingAuditCount={activePendingAuditCount}
       />
 
       {/* MAIN CONTENT AREA */}
@@ -242,7 +425,9 @@ function App() {
         {activePendingAlerts.length > 0 &&
           topAlert &&
           currentTab !== "flood-alerts" && (
-            <div className={`sticky top-0 z-20 px-4 md:px-10 py-2.5 shadow-md ${bannerStyle}`}>
+            <div
+              className={`sticky top-14 md:top-0 z-20 px-4 md:px-10 py-2.5 shadow-sm ${bannerStyle}`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <BellAlertIcon className="w-5 h-5 shrink-0 animate-pulse" />
@@ -254,11 +439,11 @@ function App() {
                   <span className="font-bold text-sm truncate">
                     {topAlert.station_name}
                   </span>
-                  <span className="font-mono text-xs font-semibold opacity-95">
+                  <span className="font-mono tabular-nums-ops text-xs font-semibold opacity-95">
                     {Number(topAlert.water_level_m).toFixed(2)}m / threshold{" "}
                     {Number(topAlert.threshold_m).toFixed(2)}m
                   </span>
-                  <span className="text-xs font-semibold opacity-90">
+                  <span className="tabular-nums-ops text-xs font-semibold opacity-90">
                     ({activePendingAlerts.length} pending)
                   </span>
                 </div>
@@ -266,7 +451,11 @@ function App() {
                 <button
                   type="button"
                   onClick={() => navigate("flood-alerts")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs shrink-0 ${bannerButtonStyle}`}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer shadow-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${
+                    topTier === "alert"
+                      ? "focus-visible:ring-slate-900"
+                      : "focus-visible:ring-white"
+                  } ${bannerButtonStyle}`}
                 >
                   Review Alerts
                   <ArrowRightIcon className="w-3.5 h-3.5" />
@@ -291,6 +480,9 @@ function App() {
               onNavigate={navigate}
             />
           )}
+          {currentTab === "telemetry-stations" && (
+            <TelemetryStations schoolId={userSchoolId} userRole={userRole} />
+          )}
           {currentTab === "admin-management" && (
             <AdminDashboard
               schoolId={userSchoolId}
@@ -298,7 +490,11 @@ function App() {
             />
           )}
           {currentTab === "school" && (
-            <SchoolProfile school_id={userSchoolId} userRole={userRole} />
+            <SchoolProfile
+              school_id={userSchoolId}
+              userRole={userRole}
+              navigate={navigate}
+            />
           )}
           {currentTab === "evacuation-orders" && (
             <EvacuationTracker
@@ -320,6 +516,13 @@ function App() {
           {currentTab === "asset-move-requests" && (
             <AssetMoveRequests schoolId={userSchoolId} userRole={userRole} />
           )}
+          {currentTab === "asset-disposal" && (
+            <AssetDisposalView
+              schoolId={userSchoolId}
+              userRole={userRole}
+              onDisposalsChanged={refreshActionableDisposalCount}
+            />
+          )}
           {currentTab === "locations" && (
             <LocationManager user={session} schoolId={userSchoolId} />
           )}
@@ -331,7 +534,14 @@ function App() {
               navigate={navigate}
             />
           )}
-          {currentTab === "web-audit" && <WebAudit user={session} />}
+          {currentTab === "web-audit" && (
+            <WebAudit
+              user={session}
+              userRole={userRole}
+              schoolId={userSchoolId}
+              onAuditsChanged={refreshPendingAuditCount}
+            />
+          )}
         </div>
       </div>
     </div>

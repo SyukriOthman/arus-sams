@@ -5,12 +5,26 @@ import { supabase } from "../../supabaseClient";
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
+import PageHeader from "../../components/ui/PageHeader";
 import {
   CheckCircleIcon,
-  PaperAirplaneIcon,
+  ClockIcon,
+  MagnifyingGlassIcon,
   QrCodeIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+
+const MOVE_TABLE_COLS = [
+  { key: "asset", width: "w-[23%]" },
+  { key: "from", width: "w-[15%]" },
+  { key: "to", width: "w-[16%]" },
+  { key: "status", width: "w-[12%]" },
+  { key: "notes", width: "w-[17%]" },
+  { key: "actions", width: "w-[17%]" },
+];
+
+// Overrides unlayered global max-width: 240px in index.css so <colgroup> widths hold
+const CELL_UNLOCK = { maxWidth: "none" };
 
 async function fetchMoveRequestData(schoolId, isSuperadmin) {
   let reqQuery = supabase
@@ -292,7 +306,6 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
   const [assets, setAssets] = useState([]);
   const [locations, setLocations] = useState([]);
   const [requests, setRequests] = useState([]);
-  const [staffMap, setStaffMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
@@ -310,7 +323,8 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
   const [submittingBatch, setSubmittingBatch] = useState(false);
 
   // Queue filters & busy state
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [historyFilter, setHistoryFilter] = useState("all");
   const [busyId, setBusyId] = useState(null);
 
   const isSuperadmin = userRole === "superadmin";
@@ -332,7 +346,6 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
       setAssets(res.assets);
       setLocations(res.locations);
       setRequests(res.requests);
-      setStaffMap(res.staffMap);
     } finally {
       setLoading(false);
     }
@@ -348,7 +361,6 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
         setAssets(res.assets);
         setLocations(res.locations);
         setRequests(res.requests);
-        setStaffMap(res.staffMap);
       })
       .finally(() => {
         if (!ignore) setLoading(false);
@@ -377,6 +389,19 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
     return paths;
   }, [locations]);
 
+  const locationNames = useMemo(() => {
+    const names = {};
+    locations.forEach((l) => {
+      names[l.location_id] = l.location_name;
+    });
+    return names;
+  }, [locations]);
+
+  const getShortLocation = (locId) =>
+    locationNames[locId] ||
+    locationPaths[locId]?.split(" › ").pop() ||
+    "Unassigned";
+
   const assetMap = useMemo(() => {
     const map = {};
     assets.forEach((a) => {
@@ -396,10 +421,51 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
     return eligibleAssets.filter((a) => a.location_id === locId);
   }, [eligibleAssets, originLocationId]);
 
-  const filteredRequests = useMemo(() => {
-    if (statusFilter === "all") return requests;
-    return requests.filter((r) => r.status === statusFilter);
-  }, [requests, statusFilter]);
+  const matchingRequests = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return requests;
+    return requests.filter((req) => {
+      const asset = assetMap[req.asset_id];
+      return (
+        (req.asset_id || "").toLowerCase().includes(q) ||
+        (asset?.asset_name || "").toLowerCase().includes(q) ||
+        (asset?.qr_code_id || "").toLowerCase().includes(q) ||
+        (locationPaths[req.from_location_id] || "").toLowerCase().includes(q) ||
+        (locationPaths[req.to_location_id] || "").toLowerCase().includes(q) ||
+        (req.reason || "").toLowerCase().includes(q) ||
+        (req.rejection_reason || "").toLowerCase().includes(q)
+      );
+    });
+  }, [requests, searchTerm, assetMap, locationPaths]);
+
+  const activeRequests = useMemo(
+    () =>
+      matchingRequests.filter(
+        (r) => r.status === "pending" || r.status === "approved",
+      ),
+    [matchingRequests],
+  );
+
+  const historyRequests = useMemo(
+    () =>
+      matchingRequests
+        .filter((r) => r.status === "completed" || r.status === "rejected")
+        .sort((a, b) => {
+          const aTime = new Date(
+            a.completed_at || a.rejected_at || a.requested_at || 0,
+          ).getTime();
+          const bTime = new Date(
+            b.completed_at || b.rejected_at || b.requested_at || 0,
+          ).getTime();
+          return bTime - aTime;
+        }),
+    [matchingRequests],
+  );
+
+  const filteredHistoryRequests = useMemo(() => {
+    if (historyFilter === "all") return historyRequests;
+    return historyRequests.filter((r) => r.status === historyFilter);
+  }, [historyRequests, historyFilter]);
 
   const addToBatch = useCallback(
     (setter, asset, noticePrefix) => {
@@ -577,7 +643,7 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
   }
 
   return (
-    <div className="fade-in space-y-6 relative">
+    <div className="fade-in w-full space-y-6 relative">
       {toast && (
         <div className="fixed top-4 right-4 z-50 px-5 py-3 bg-teal-600 text-white text-sm font-bold rounded-xl shadow-lg flex items-center gap-2">
           <CheckCircleIcon className="w-5 h-5 shrink-0" />
@@ -585,39 +651,46 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
         </div>
       )}
 
+      <PageHeader
+        className="mb-0"
+        title="Request Asset Move"
+        badge={isSuperadmin ? <Badge variant="neutral">Read-Only</Badge> : null}
+        subtitle={
+          isSuperadmin
+            ? "Review cross-school asset move requests and movement logs."
+            : "Stage asset relocation requests by room, code, or QR scan and track approval status."
+        }
+        tabs={
+          canRequest && !isSuperadmin ? (
+            <div className="flex gap-2 flex-wrap">
+              {[
+                { id: "browse", label: "Browse by Original Location" },
+                { id: "code", label: "Enter Asset Code" },
+                { id: "scan", label: "Scan QR Code" },
+              ].map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => {
+                    setPickerMode(mode.id);
+                    setLookupError("");
+                  }}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 ${
+                    pickerMode === mode.id
+                      ? "bg-teal-700 text-white"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          ) : null
+        }
+      />
+
       {canRequest && !isSuperadmin && (
         <Card className="p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <PaperAirplaneIcon className="w-5 h-5 text-teal-600" />
-            <h2 className="text-lg font-bold text-slate-800">
-              Request Asset Move
-            </h2>
-          </div>
-
-          <div className="flex gap-2 flex-wrap mb-4 border-b border-slate-200 pb-3">
-            {[
-              { id: "browse", label: "Browse by Original Location" },
-              { id: "code", label: "Enter Asset Code" },
-              { id: "scan", label: "Scan QR Code" },
-            ].map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => {
-                  setPickerMode(mode.id);
-                  setLookupError("");
-                }}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  pickerMode === mode.id
-                    ? "bg-teal-600 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-
           <div className="space-y-4">
             {pickerMode === "browse" && (
               <div className="space-y-4">
@@ -763,75 +836,68 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
         </Card>
       )}
 
-      {/* Queue & Full Audit Trail */}
-      <Card className="overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-slate-800">
-              {isSuperadmin
-                ? "Cross-School Asset Move Log (Read-Only)"
-                : "Move Requests & Approvals"}
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Tracks requester, approver/rejector, and physical mover.
-            </p>
-          </div>
-
-          <div className="flex gap-1.5 flex-wrap">
-            {["all", "pending", "approved", "rejected", "completed"].map(
-              (st) => (
-                <button
-                  key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold capitalize ${
-                    statusFilter === st
-                      ? "bg-slate-800 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  {st}
-                </button>
-              ),
-            )}
-          </div>
+      {/* Search Bar for Queue & History */}
+      <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative w-full sm:max-w-md">
+          <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search asset, location, or notes..."
+            aria-label="Search move requests"
+            className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-teal-600/30 focus-visible:border-teal-600 outline-none transition-colors"
+          />
         </div>
+        {searchTerm.trim() && (
+          <button
+            type="button"
+            onClick={() => setSearchTerm("")}
+            className="text-xs font-semibold text-teal-700 hover:text-teal-900 self-start sm:self-auto cursor-pointer"
+          >
+            Clear search
+          </button>
+        )}
+      </div>
 
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
-                  Asset
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
-                  From → To
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
-                  Reason
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
-                  Audit Trail
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase">
-                  Status
-                </th>
-                <th className="px-5 py-3 text-right text-xs font-bold text-slate-500 uppercase">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 bg-white">
-              {filteredRequests.length === 0 ? (
+      {(() => {
+        const renderRequestsTable = (rows, { showActions = true } = {}) => (
+          <div className="overflow-x-auto">
+            <table className="table-fixed w-full min-w-[1040px] divide-y divide-slate-200 text-sm">
+              <colgroup>
+                {MOVE_TABLE_COLS.map((col) => (
+                  <col key={col.key} className={col.width} />
+                ))}
+              </colgroup>
+              <thead className="bg-slate-50">
                 <tr>
-                  <td
-                    colSpan={6}
-                    className="px-5 py-10 text-center text-slate-500"
+                  <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                    Asset
+                  </th>
+                  <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                    Current Location
+                  </th>
+                  <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                    New Location
+                  </th>
+                  <th className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase">
+                    Status
+                  </th>
+                  <th
+                    colSpan={showActions ? undefined : 2}
+                    className="px-5 py-3 text-left align-top text-xs font-bold text-slate-500 uppercase"
                   >
-                    No move requests found.
-                  </td>
+                    Notes
+                  </th>
+                  {showActions && (
+                    <th className="pl-4 pr-6 py-3 text-right align-top text-xs font-bold text-slate-500 uppercase">
+                      Actions
+                    </th>
+                  )}
                 </tr>
-              ) : (
-                filteredRequests.map((req) => {
+              </thead>
+              <tbody className="divide-y divide-slate-200 bg-white">
+                {rows.map((req) => {
                   const busy = busyId === req.request_id;
                   const asset = assetMap[req.asset_id];
                   const variant =
@@ -845,101 +911,213 @@ export default function AssetMoveRequests({ schoolId, userRole }) {
 
                   return (
                     <tr key={req.request_id} className="hover:bg-slate-50">
-                      <td className="px-5 py-3.5 font-mono text-xs">
-                        <div className="font-bold text-slate-900">
+                      <td
+                        className="px-5 py-3.5 align-top"
+                        style={CELL_UNLOCK}
+                      >
+                        <div className="font-bold text-slate-900 text-sm">
                           {asset?.asset_name || req.asset_id}
                         </div>
-                        <div className="text-slate-400">{req.asset_id}</div>
+                        <div className="font-mono text-xs text-slate-500">
+                          {req.asset_id}
+                        </div>
                       </td>
-                      <td className="px-5 py-3.5 text-slate-700">
-                        {locationPaths[req.from_location_id] || "Unassigned"} →{" "}
-                        <span className="font-semibold">
-                          {locationPaths[req.to_location_id] || "Target"}
+                      <td
+                        className="px-5 py-3.5 align-top text-slate-700"
+                        style={CELL_UNLOCK}
+                      >
+                        <span title={locationPaths[req.from_location_id]}>
+                          {getShortLocation(req.from_location_id)}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-slate-600 max-w-xs">
-                        {req.reason || "—"}
-                        {req.rejection_reason && (
-                          <div className="text-xs text-red-600 mt-1">
-                            Rejected: {req.rejection_reason}
-                          </div>
-                        )}
+                      <td
+                        className="px-5 py-3.5 align-top"
+                        style={CELL_UNLOCK}
+                      >
+                        <span
+                          className="font-medium text-slate-800"
+                          title={locationPaths[req.to_location_id]}
+                        >
+                          {getShortLocation(req.to_location_id)}
+                        </span>
                       </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-600 space-y-0.5">
-                        <div>
-                          Req: {staffMap[req.requested_by] || req.requested_by}
-                        </div>
-                        {req.approved_by && (
-                          <div>
-                            Appr: {staffMap[req.approved_by] || req.approved_by}
-                          </div>
-                        )}
-                        {req.rejected_by && (
-                          <div>
-                            Rej: {staffMap[req.rejected_by] || req.rejected_by}
-                          </div>
-                        )}
-                        {req.moved_by && (
-                          <div>
-                            Moved: {staffMap[req.moved_by] || req.moved_by}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5">
+                      <td
+                        className="px-5 py-3.5 align-top"
+                        style={CELL_UNLOCK}
+                      >
                         <Badge variant={variant}>{req.status}</Badge>
                       </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
-                        {!isSuperadmin &&
-                          isHeadmaster &&
-                          req.status === "pending" && (
-                            <>
-                              <Button
-                                disabled={busy}
-                                onClick={() => handleReview(req, "approve")}
-                                className="px-3 py-1.5 text-xs"
-                              >
-                                Approve
-                              </Button>
-                              <Button
-                                disabled={busy}
-                                variant="secondary"
-                                onClick={() => handleReview(req, "reject")}
-                                className="px-3 py-1.5 text-xs"
-                              >
-                                Reject
-                              </Button>
-                            </>
-                          )}
-                        {!isSuperadmin &&
-                          canExecute &&
-                          req.status === "approved" && (
-                            <Button
-                              disabled={busy}
-                              variant="danger"
-                              onClick={() => handleExecuteMove(req)}
-                              className="px-3 py-1.5 text-xs"
-                            >
-                              {busy ? "Moving..." : "Confirm Move"}
-                            </Button>
-                          )}
-                        {(isSuperadmin ||
-                          req.status === "completed" ||
-                          req.status === "rejected" ||
-                          (!isHeadmaster && req.status === "pending") ||
-                          (!canExecute && req.status === "approved")) && (
-                          <span className="text-xs text-slate-400 italic">
-                            {isSuperadmin ? "Read-only" : "—"}
+                      <td
+                        colSpan={showActions ? undefined : 2}
+                        className="px-5 py-3.5 align-top text-slate-600 whitespace-normal leading-snug"
+                        style={showActions ? CELL_UNLOCK : undefined}
+                      >
+                        {req.reason ? (
+                          <span className="block whitespace-normal leading-snug">
+                            {req.reason}
+                          </span>
+                        ) : !req.rejection_reason ? (
+                          <span>—</span>
+                        ) : null}
+                        {req.rejection_reason && (
+                          <span className="block text-xs text-red-600 mt-0.5 whitespace-normal leading-snug">
+                            Rejected: {req.rejection_reason}
                           </span>
                         )}
                       </td>
+                      {showActions && (
+                        <td
+                          className="pl-4 pr-6 py-3.5 align-top text-right whitespace-nowrap"
+                          style={CELL_UNLOCK}
+                        >
+                          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                            {!isSuperadmin &&
+                              isHeadmaster &&
+                              req.status === "pending" && (
+                                <>
+                                  <Button
+                                    disabled={busy}
+                                    size="sm"
+                                    onClick={() => handleReview(req, "approve")}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    disabled={busy}
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleReview(req, "reject")}
+                                  >
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
+                            {!isSuperadmin &&
+                              canExecute &&
+                              req.status === "approved" && (
+                                <Button
+                                  disabled={busy}
+                                  variant="danger"
+                                  size="sm"
+                                  onClick={() => handleExecuteMove(req)}
+                                >
+                                  {busy ? "Moving..." : "Confirm Move"}
+                                </Button>
+                              )}
+                            {(isSuperadmin ||
+                              req.status === "completed" ||
+                              req.status === "rejected" ||
+                              (!isHeadmaster && req.status === "pending") ||
+                              (!canExecute && req.status === "approved")) && (
+                              <span className="text-xs text-slate-500 italic">
+                                {isSuperadmin ? "Read-only" : "—"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
+                })}
+              </tbody>
+            </table>
+          </div>
+        );
+
+        return (
+          <>
+            {/* SECTION 1: PENDING APPROVAL & EXECUTION */}
+            <Card
+              className={`overflow-hidden ${
+                activeRequests.length > 0
+                  ? "border-amber-200 border-t-4 border-t-amber-500"
+                  : ""
+              }`}
+            >
+              <div className="px-5 py-4 sm:px-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base md:text-lg font-bold text-slate-800">
+                    Pending Approval &amp; Execution
+                  </h2>
+                  {activeRequests.length > 0 && (
+                    <span className="px-2 py-0.5 text-xs font-bold tabular-nums-ops rounded-full bg-amber-600 text-white">
+                      {activeRequests.length}
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs font-medium text-slate-500">
+                  Headmaster approval required before move execution
+                </span>
+              </div>
+
+              {activeRequests.length === 0 ? (
+                <div className="py-10 px-4 text-center bg-slate-50/70">
+                  <CheckCircleIcon className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-slate-700">
+                    All clear — no pending move requests
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {searchTerm.trim()
+                      ? "No pending or approved requests match your search."
+                      : "New relocation requests awaiting approval or execution will appear here."}
+                  </p>
+                </div>
+              ) : (
+                renderRequestsTable(activeRequests, { showActions: true })
+              )}
+            </Card>
+
+            {/* SECTION 2: MOVE REQUEST HISTORY */}
+            <Card className="overflow-hidden border-slate-200 border-t-4 border-t-slate-300">
+              <div className="px-5 py-4 sm:px-6 bg-slate-50/60 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className="text-base md:text-lg font-bold text-slate-800">
+                    Move Request History
+                  </h2>
+                  <Badge variant="neutral" className="tabular-nums-ops">
+                    {historyRequests.length} total
+                  </Badge>
+                </div>
+
+                <div className="flex gap-1.5 flex-wrap">
+                  {["all", "completed", "rejected"].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setHistoryFilter(st)}
+                      className={`px-3 py-1 rounded-md text-xs font-bold capitalize transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 ${
+                        historyFilter === st
+                          ? "bg-slate-800 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredHistoryRequests.length === 0 ? (
+                <div className="py-10 px-4 text-center bg-slate-50/50">
+                  <ClockIcon className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-slate-700">
+                    No move request history found
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {searchTerm.trim() || historyFilter !== "all"
+                      ? "Try adjusting your search or status filter."
+                      : "Completed and rejected move requests will appear here for auditing."}
+                  </p>
+                </div>
+              ) : (
+                renderRequestsTable(filteredHistoryRequests, {
+                  showActions: false,
                 })
               )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+            </Card>
+          </>
+        );
+      })()}
     </div>
   );
 }

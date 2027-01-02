@@ -96,8 +96,11 @@ export default function EditStaffModal({
             <p className="text-sm text-slate-500">Modify personnel details and system access permissions.</p>
           </div>
           <button 
+            type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+            aria-label="Close modal"
+            title="Close modal"
+            className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             <XMarkIcon className="w-6 h-6" />
           </button>
@@ -106,7 +109,7 @@ export default function EditStaffModal({
         {/* SCROLLABLE CONTENT */}
         <div className="flex-1 overflow-y-auto p-8 pt-6">
           {formError && (
-            <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-bold animate-shake">
+            <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-bold">
               {formError}
             </div>
           )}
@@ -155,7 +158,7 @@ export default function EditStaffModal({
                   value={staff.email}
                   className="bg-slate-50 text-slate-500 cursor-not-allowed border-slate-200"
                 />
-                <p className="mt-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Permanent ID</p>
+                <p className="mt-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Permanent ID</p>
               </div>
             </div>
           </form>
