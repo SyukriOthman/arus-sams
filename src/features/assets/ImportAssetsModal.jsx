@@ -136,7 +136,12 @@ function suggestCriticality(category) {
   return 3; // Matches INITIAL_FORM default in AssetRegistration.jsx
 }
 
-export default function ImportAssetsModal({ schoolId, onClose, onImportSuccess }) {
+export default function ImportAssetsModal({
+  schoolId,
+  onClose,
+  onImportSuccess,
+  onViewMasterList,
+}) {
   const [step, setStep] = useState(1); // 1: Upload, 2: Room & Criticality Mapping, 3: Done
   const [fileName, setFileName] = useState("");
   const [rawRows, setRawRows] = useState([]);
@@ -353,13 +358,14 @@ export default function ImportAssetsModal({ schoolId, onClose, onImportSuccess }
         }).catch(() => {});
       }
 
-      setImportSummary({
+      const summary = {
         importedCount: payloads.length,
         skippedCount: duplicateCount,
         qrGeneratedCount,
-      });
+      };
+      setImportSummary(summary);
       setStep(3);
-      if (onImportSuccess) onImportSuccess();
+      if (onImportSuccess) onImportSuccess(summary);
     } catch (err) {
       setParseError("Import failed: " + err.message);
     } finally {
@@ -645,10 +651,19 @@ export default function ImportAssetsModal({ schoolId, onClose, onImportSuccess }
                   )}
                   .
                 </p>
-                <div className="pt-4">
-                  <Button onClick={onClose} variant="primary" className="px-8">
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+                  <Button
+                    onClick={onViewMasterList || onClose}
+                    variant="primary"
+                    className="px-8"
+                  >
                     View Asset Master List
                   </Button>
+                  {onViewMasterList && (
+                    <Button onClick={onClose} variant="secondary">
+                      Close
+                    </Button>
+                  )}
                 </div>
               </div>
             )}

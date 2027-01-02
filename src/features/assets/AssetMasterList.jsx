@@ -3,7 +3,6 @@ import QRCode from "qrcode";
 import {
   QrCodeIcon,
   ArrowDownTrayIcon,
-  ArrowUpTrayIcon,
   PrinterIcon,
   PlusIcon,
   PencilSquareIcon,
@@ -22,7 +21,6 @@ import {
   InformationCircleIcon,
 } from "@heroicons/react/24/outline";
 
-import ImportAssetsModal from "./ImportAssetsModal";
 import { supabase } from "../../supabaseClient";
 import EditAssetModal from "./EditAssetModal";
 import AssetAnalytics from "./AssetAnalytics";
@@ -34,6 +32,7 @@ import {
   generateAndSaveQR,
   incrementQrCounter,
 } from "../../hooks/useAssets";
+import { exportAssetMasterListPdf } from "../../utils/exportAssetMasterListPdf";
 
 const DISPOSAL_BUCKET = "disposal-evidence";
 
@@ -388,7 +387,6 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
   const [activeTab, setActiveTab] = useState("Operational");
 
   const [editingAsset, setEditingAsset] = useState(null);
-  const [showImportModal, setShowImportModal] = useState(false);
   const [qrModalAsset, setQrModalAsset] = useState(null);
   const [qrToast, setQrToast] = useState(null);
   const [generatingQrFor, setGeneratingQrFor] = useState(null);
@@ -810,6 +808,27 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
 
   const closeQrModal = useCallback(() => setQrModalAsset(null), []);
 
+  const handleDownloadPdf = useCallback(() => {
+    if (sortedAssets.length === 0) return;
+    exportAssetMasterListPdf({
+      schoolName: schoolName || "SK Rantau Panjang",
+      assets: sortedAssets,
+      activeTab: currentTab,
+      searchTerm,
+      locationPaths,
+      locationNames,
+      lastUsageMap,
+    });
+  }, [
+    sortedAssets,
+    schoolName,
+    currentTab,
+    searchTerm,
+    locationPaths,
+    locationNames,
+    lastUsageMap,
+  ]);
+
   if (loading) {
     return (
       <div className="text-slate-500 font-bold p-8">Loading master list...</div>
@@ -848,35 +867,35 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
                   : "View all physical assets registered to this school."}
             </p>
           </div>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
             {hasQrAssets && (
               <Button
                 onClick={handleBulkPrint}
                 variant="secondary"
-                className="px-4 py-2.5 text-sm"
+                className="px-3.5 py-2 text-sm"
               >
                 <PrinterIcon className="w-4 h-4" />
                 <span>Print All QR</span>
               </Button>
             )}
+            <Button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={sortedAssets.length === 0}
+              variant="secondary"
+              className="px-3.5 py-2 text-sm"
+            >
+              <ArrowDownTrayIcon className="w-4 h-4" />
+              <span>Download PDF</span>
+            </Button>
             {canEdit && (
-              <>
-                <Button
-                  onClick={() => setShowImportModal(true)}
-                  variant="secondary"
-                  className="px-4 py-2.5 text-sm"
-                >
-                  <ArrowUpTrayIcon className="w-4 h-4" />
-                  <span>Import SPPA CSV</span>
-                </Button>
-                <Button
-                  onClick={() => navigate("asset-registration")}
-                  className="px-4 py-2.5 text-sm"
-                >
-                  <PlusIcon className="w-4 h-4" />
-                  Register New Asset
-                </Button>
-              </>
+              <Button
+                onClick={() => navigate("asset-registration")}
+                className="px-3.5 py-2 text-sm"
+              >
+                <PlusIcon className="w-4 h-4" />
+                <span>Register New Asset</span>
+              </Button>
             )}
           </div>
         </div>
@@ -1488,14 +1507,6 @@ export default function AssetMasterList({ schoolId, userRole, navigate }) {
           asset={editingAsset}
           onClose={() => setEditingAsset(null)}
           refreshData={fetchData}
-        />
-      )}
-
-      {showImportModal && (
-        <ImportAssetsModal
-          schoolId={schoolId}
-          onClose={() => setShowImportModal(false)}
-          onImportSuccess={fetchData}
         />
       )}
 

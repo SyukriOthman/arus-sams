@@ -830,6 +830,7 @@ export default function EvacuationTracker({
           ? `${dest.parentPath} › ${dest.roomName}`
           : dest.roomName,
         status: o.status,
+        handled_by_name: o.handled_by_name || null,
       };
     });
 

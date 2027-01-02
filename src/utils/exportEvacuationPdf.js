@@ -1,6 +1,33 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
+export function isEvacuationTaskDone(task) {
+  const status = String(task?.status || "").trim().toLowerCase();
+  return status === "evacuated" || status === "completed";
+}
+
+export function formatEvacuationDoneCell(task) {
+  const status = String(task?.status || "").trim().toLowerCase();
+
+  if (status === "evacuated" || status === "completed") {
+    return "[/]";
+  }
+  if (status === "cancelled") {
+    return "-";
+  }
+  return "[   ]";
+}
+
+export function buildEvacuationTableRow(task, idx) {
+  return [
+    task.rank != null ? `#${task.rank}` : `#${idx + 1}`,
+    `${task.asset_name || "Unnamed"} (${task.asset_id || task.tag_id || "-"})`,
+    task.from_location || "Unassigned",
+    task.to_location || "Safe Zone",
+    formatEvacuationDoneCell(task),
+  ];
+}
+
 function extractBlockName(fromLocation) {
   const raw = (fromLocation || "Unassigned").trim();
   const [first] = raw.split("›");
@@ -80,10 +107,12 @@ export function exportEvacuationPdf({
     32,
   );
 
+  const evacuatedTotal = allTasks.filter(isEvacuationTaskDone).length;
+
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text(
-    `Generated: ${stamp}  |  Total Assets: ${allTasks.length}  |  Blocks: ${rankedBlocks.length}${anyScoresPresent ? "" : "  |  MCDA Scores: N/A (ordered by rank)"}`,
+    `Generated: ${stamp}  |  Total Assets: ${allTasks.length}  |  Evacuated: ${evacuatedTotal}/${allTasks.length}  |  Blocks: ${rankedBlocks.length}${anyScoresPresent ? "" : "  |  MCDA Scores: N/A (ordered by rank)"}`,
     marginX,
     47,
   );
@@ -104,21 +133,17 @@ export function exportEvacuationPdf({
       ? `Total MCDA: ${bucket.totalScore.toFixed(2)}`
       : "MCDA: N/A";
 
+    const blockEvacuated = ordered.filter(isEvacuationTaskDone).length;
+
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.text(
-      `Block Priority #${blockIdx + 1}: ${bucket.block}  (${ordered.length} assets, ${scoreLabel})`,
+      `Block Priority #${blockIdx + 1}: ${bucket.block}  (${ordered.length} assets, ${blockEvacuated} evacuated, ${scoreLabel})`,
       marginX,
       y + 10,
     );
 
-    const body = ordered.map((t, idx) => [
-      t.rank != null ? `#${t.rank}` : `#${idx + 1}`,
-      `${t.asset_name || "Unnamed"} (${t.asset_id || t.tag_id || "-"})`,
-      t.from_location || "Unassigned",
-      t.to_location || "Safe Zone",
-      "[   ]",
-    ]);
+    const body = ordered.map((t, idx) => buildEvacuationTableRow(t, idx));
 
     autoTable(doc, {
       startY: y + 16,
@@ -148,7 +173,26 @@ export function exportEvacuationPdf({
         1: { cellWidth: "auto" },
         2: { cellWidth: "auto" },
         3: { cellWidth: "auto" },
-        4: { cellWidth: 50, halign: "center" },
+        4: { cellWidth: 46, halign: "center" },
+      },
+      didParseCell(data) {
+        if (data.section !== "body") return;
+        const task = ordered[data.row.index];
+        if (isEvacuationTaskDone(task)) {
+          if (data.column.index === 4) {
+            data.cell.styles.fontStyle = "bold";
+            data.cell.styles.textColor = [6, 95, 70];
+            data.cell.styles.fillColor = [236, 253, 245];
+          } else {
+            data.cell.styles.fillColor = [248, 250, 252];
+          }
+        } else if (
+          String(task?.status || "").trim().toLowerCase() === "in_progress" &&
+          data.column.index === 4
+        ) {
+          data.cell.styles.textColor = [146, 64, 14];
+          data.cell.styles.fillColor = [255, 251, 235];
+        }
       },
     });
 

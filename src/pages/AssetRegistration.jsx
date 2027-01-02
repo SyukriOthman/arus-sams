@@ -23,11 +23,14 @@ import Badge from "../components/ui/Badge";
 import Input from "../components/ui/Input";
 import PageHeader from "../components/ui/PageHeader";
 import { 
+  ArrowUpTrayIcon,
   CheckCircleIcon, 
   PrinterIcon, 
   PlusIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
 
+import ImportAssetsModal from "../features/assets/ImportAssetsModal";
 import AssetBasicDetails from "./AssetBasicDetails";
 import AssetAdditionalDetails from "./AssetAdditionalDetails";
 import AssetImageUpload from "./AssetImageUpload";
@@ -155,8 +158,11 @@ export default function AssetRegistration({ user, schoolId, userRole, navigate }
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
   const [assetTypeOptions, setAssetTypeOptions] = useState([]);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [lastImportSummary, setLastImportSummary] = useState(null);
 
   const canRegister = userRole === 'asset_teacher' || userRole === 'superadmin' || userRole === 'headmaster';
+  const canImportSppa = (userRole === 'headmaster' || userRole === 'asset_teacher') && Boolean(schoolId);
   const isReadOnly = !canRegister;
 
   const handleCancel = () => {
@@ -440,7 +446,67 @@ export default function AssetRegistration({ user, schoolId, userRole, navigate }
       <PageHeader
         title="Asset Registration"
         subtitle="Add physical assets under KEW.PA-3 or KEW.PA-4 standards."
+        actions={
+          canImportSppa ? (
+            <Button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              variant="secondary"
+              className="px-4 py-2 text-sm"
+            >
+              <ArrowUpTrayIcon className="w-4 h-4" />
+              <span>Import SPPA CSV</span>
+            </Button>
+          ) : null
+        }
       />
+
+      {lastImportSummary && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-sm text-emerald-900">
+            <CheckCircleIcon className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <p>
+              Successfully imported{' '}
+              <span className="font-bold">{lastImportSummary.importedCount}</span>{' '}
+              asset{lastImportSummary.importedCount === 1 ? '' : 's'}
+              {lastImportSummary.qrGeneratedCount > 0 && (
+                <>
+                  {' '}and generated{' '}
+                  <span className="font-bold">{lastImportSummary.qrGeneratedCount}</span>{' '}
+                  QR label{lastImportSummary.qrGeneratedCount === 1 ? '' : 's'}
+                </>
+              )}
+              {lastImportSummary.skippedCount > 0 && (
+                <> ({lastImportSummary.skippedCount} duplicate row{lastImportSummary.skippedCount === 1 ? '' : 's'} skipped)</>
+              )}
+              .
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="primary"
+              className="px-3.5 py-2 text-xs whitespace-nowrap"
+              onClick={() => {
+                if (typeof navigate === 'function') {
+                  navigate('asset-master-list');
+                }
+              }}
+            >
+              View Asset Master List
+            </Button>
+            <button
+              type="button"
+              onClick={() => setLastImportSummary(null)}
+              aria-label="Dismiss import summary"
+              title="Dismiss import summary"
+              className="w-8 h-8 flex items-center justify-center rounded-md text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            >
+              <XMarkIcon className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 pb-20">
         <div className="lg:col-span-1 space-y-8">
@@ -542,6 +608,20 @@ export default function AssetRegistration({ user, schoolId, userRole, navigate }
           )}
         </div>
       </div>
+
+      {showImportModal && canImportSppa && (
+        <ImportAssetsModal
+          schoolId={schoolId}
+          onClose={() => setShowImportModal(false)}
+          onImportSuccess={(summary) => setLastImportSummary(summary)}
+          onViewMasterList={() => {
+            setShowImportModal(false);
+            if (typeof navigate === 'function') {
+              navigate('asset-master-list');
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
